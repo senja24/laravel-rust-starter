@@ -5,6 +5,7 @@ use webauthn_rs::prelude::Webauthn;
 
 use crate::http::handlers::two_factor_challenges::{SecondFactor, require_second_factor};
 use crate::models::User;
+use crate::support::email_restores;
 use crate::support::passkeys::{self, PendingRegistration};
 
 /// Starts registering a passkey. The cap is checked first so the authenticator never stores a
@@ -21,6 +22,10 @@ pub async fn store(
 ) -> laravel::Result<Json<Value>> {
     if passkeys::count(user.id).await? >= passkeys::MAX_PER_USER {
         invalid!(passkey => passkeys::LIMIT);
+    }
+
+    if email_restores::has_outstanding(user.id).await? {
+        invalid!(passkey => passkeys::RESTORE_PENDING);
     }
 
     let two_factor_verified = user.has_two_factor();

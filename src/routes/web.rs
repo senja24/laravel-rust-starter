@@ -121,7 +121,13 @@ pub fn routes(route: &mut Router) {
             resource!(posts::published).single();
             resource!(categories).except([Action::Create, Action::Show, Action::Edit]);
             resource!(tags).except([Action::Create, Action::Show, Action::Edit]);
-            resource!(users).except([Action::Create, Action::Store, Action::Show]);
+            resource!(users)
+                .except([Action::Create, Action::Store, Action::Show])
+                .middleware_for([Action::Update, Action::Destroy], password_confirmed);
+            resource!(users::two_factor)
+                .single()
+                .middleware(password_confirmed)
+                .middleware(Throttle::per_minute(6).bucket("admin-2fa-reset"));
         });
     });
 

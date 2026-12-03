@@ -10,10 +10,11 @@ use laravel::time::Timestamp;
 use laravel::validation::{ValidRequest, invalid};
 
 use crate::http::handlers::admin::users::is_last_admin;
+use crate::http::handlers::registrations::NAME_REQUIRED;
 use crate::http::handlers::two_factor_challenges::{TWO_FACTOR_REQUIRED, require_second_factor};
 use crate::mail::{SecretUrl, SecurityEvent, SecurityNotice, mask_email, tolerate_unsent_notice};
 use crate::models::{Post, Role, User};
-use crate::support::email_restores;
+use crate::support::{clean_person_name, email_restores, visible_text};
 
 const EMAIL_TAKEN: &str = "validation.unique|attribute=attribute.email";
 const RESTORE_PENDING: &str = "error.email_change_restore_pending";
@@ -90,8 +91,12 @@ pub async fn update(
     Authenticated(mut user): Authenticated<User>,
     form: ValidRequest<UpdateProfile>,
 ) -> laravel::Result<Redirect> {
+    let Some(name) = clean_person_name(&form.name) else {
+        invalid!(name => NAME_REQUIRED);
+    };
+
     if form.email == user.email {
-        user.update().name(form.name.as_str()).await?;
+        user.update().name(name.as_str()).await?;
         inertia::flash("toast", "toast.profile_updated")?;
 
         return Ok(Redirect::back());
@@ -142,7 +147,7 @@ pub async fn update(
         }
 
         user.update()
-            .name(form.name.as_str())
+            .name(name.as_str())
             .email(form.email.as_str())
             .email_verified_at(None::<Timestamp>)
             .remember_token(RememberToken::from(str::random(60)))
@@ -154,7 +159,7 @@ pub async fn update(
             restore_url: SecretUrl(restore_url),
         };
 
-        mail::to(Address::new(&old_email).with_name(&user.name))
+        mail::to(Address::new(&old_email).with_name(visible_text(&user.name)))
             .queue(SecurityNotice::new(event, language))
             .await?;
 

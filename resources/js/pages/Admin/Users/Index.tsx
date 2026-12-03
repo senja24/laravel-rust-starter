@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { PencilIcon, Trash2Icon, UserCheckIcon, UsersIcon } from 'lucide-react';
+import { PencilIcon, ShieldOffIcon, Trash2Icon, UserCheckIcon, UsersIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { DataCard, DataFooter, DataTable, DataToolbar } from '@/components/admin/DataTable';
@@ -7,6 +7,8 @@ import DeleteDialog, { type DeleteTarget } from '@/components/admin/DeleteDialog
 import EmptyState from '@/components/admin/EmptyState';
 import FilteredEmpty, { ClearFiltersButton } from '@/components/admin/FilteredEmpty';
 import PageHeader from '@/components/admin/PageHeader';
+import ResetTwoFactorDialog, { type ResetTwoFactorTarget } from '@/components/admin/ResetTwoFactorDialog';
+import TwoFactorBadges from '@/components/admin/TwoFactorBadges';
 import RowActions from '@/components/admin/RowActions';
 import SearchInput from '@/components/admin/SearchInput';
 import { useTableFilters } from '@/components/admin/use-table-filters';
@@ -21,13 +23,14 @@ import { adminLayout } from '@/layouts/admin-layout';
 import { formatDate } from '@/lib/format';
 import type { AdminUsersIndexProps } from '@/types';
 
-export default function AdminUsersIndex({ users, filters }: AdminUsersIndexProps) {
+export default function AdminUsersIndex({ users, filters, actor_two_factor: actorTwoFactor }: AdminUsersIndexProps) {
     const t = useT();
     const getInitials = useInitials();
     const { locale, auth } = usePage().props;
     const currentUserId = auth.user?.id;
     const table = useTableFilters('/admin/users', filters, ['users', 'filters']);
     const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+    const [resetting, setResetting] = useState<ResetTwoFactorTarget | null>(null);
 
     return (
         <>
@@ -68,6 +71,11 @@ export default function AdminUsersIndex({ users, filters }: AdminUsersIndexProps
                         <TableBody>
                             {users.data.map((user) => {
                                 const isSelf = user.id === currentUserId;
+                                const canResetTwoFactor =
+                                    actorTwoFactor &&
+                                    !isSelf &&
+                                    !user.email_restore_pending &&
+                                    (user.two_factor_enabled || user.passkeys_count > 0);
 
                                 return (
                                     <TableRow key={user.id}>
@@ -88,6 +96,7 @@ export default function AdminUsersIndex({ users, filters }: AdminUsersIndexProps
                                                         )}
                                                     </span>
                                                     <span className="truncate text-muted-foreground">{user.email}</span>
+                                                    <TwoFactorBadges user={user} />
                                                 </div>
                                             </div>
                                         </TableCell>
@@ -121,9 +130,27 @@ export default function AdminUsersIndex({ users, filters }: AdminUsersIndexProps
                                                 <DropdownMenuSeparator />
                                                 <DropdownMenuItem
                                                     variant="destructive"
-                                                    disabled={isSelf}
+                                                    disabled={!canResetTwoFactor}
                                                     onSelect={() =>
-                                                        setDeleting({ url: `/admin/users/${user.id}`, name: user.name })
+                                                        setResetting({
+                                                            id: user.id,
+                                                            name: user.name,
+                                                            email: user.email,
+                                                        })
+                                                    }
+                                                >
+                                                    <ShieldOffIcon aria-hidden="true" />
+                                                    {t('admin.users.reset_two_factor')}
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    variant="destructive"
+                                                    disabled={isSelf || (user.role === 'admin' && !actorTwoFactor)}
+                                                    onSelect={() =>
+                                                        setDeleting({
+                                                            url: `/admin/users/${user.id}`,
+                                                            name: user.name,
+                                                            secondFactor: user.role === 'admin',
+                                                        })
                                                     }
                                                 >
                                                     <Trash2Icon aria-hidden="true" />
@@ -140,6 +167,7 @@ export default function AdminUsersIndex({ users, filters }: AdminUsersIndexProps
                 <DataFooter page={users} only={['users', 'filters']} />
             </DataCard>
             <DeleteDialog target={deleting} onClose={() => setDeleting(null)} />
+            <ResetTwoFactorDialog target={resetting} onClose={() => setResetting(null)} />
         </>
     );
 }

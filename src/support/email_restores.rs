@@ -115,7 +115,54 @@ pub async fn revoke_from(restored: &EmailRestore) -> laravel::Result<()> {
         cache::forget(&hold_key(email)).await?;
     }
 
-    cache::put(&index_key(restored.user_id), kept, LIFETIME_DAYS.days()).await?;
+    store_index(restored.user_id, kept).await
+}
+
+/// Drops used and expired links from the account's index, so it lists only live ones. Call it
+/// under the user's row lock, after a link was used without undoing anything.
+pub async fn prune(user_id: i64) -> laravel::Result<()> {
+    let mut live = Vec::new();
+
+    for token in cache::get::<Vec<String>>(&index_key(user_id))
+        .await?
+        .unwrap_or_default()
+    {
+        if find(&token).await?.is_some() {
+            live.push(token);
+        }
+    }
+
+    store_index(user_id, live).await
+}
+
+/// After `restore` was used but couldn't be applied: drops it from the index and releases its
+/// address, unless another live link still restores that address. Call it under the user's row lock.
+pub async fn abandon(restore: &EmailRestore) -> laravel::Result<()> {
+    prune(restore.user_id).await?;
+
+    for token in cache::get::<Vec<String>>(&index_key(restore.user_id))
+        .await?
+        .unwrap_or_default()
+    {
+        if find(&token)
+            .await?
+            .is_some_and(|live| live.old_email == restore.old_email)
+        {
+            return Ok(());
+        }
+    }
+
+    cache::forget(&hold_key(&restore.old_email)).await?;
+
+    Ok(())
+}
+
+async fn store_index(user_id: i64, tokens: Vec<String>) -> laravel::Result<()> {
+    if tokens.is_empty() {
+        cache::forget(&index_key(user_id)).await?;
+    } else {
+        cache::put(&index_key(user_id), tokens, LIFETIME_DAYS.days()).await?;
+    }
 
     Ok(())
 }

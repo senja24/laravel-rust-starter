@@ -14,6 +14,10 @@ fn with_database_sessions() -> Application {
 // running in parallel in the same binary would add its own session statements to the count.
 #[laravel::test(app = with_database_sessions)]
 async fn a_request_without_a_session_cookie_does_not_query_the_sessions_table(app: Application) {
+    // Each request has a 2 in 100 chance of deleting expired sessions, cookie or not, which would
+    // add a statement this test isn't about.
+    laravel::lottery::Lottery::always_lose();
+
     let session_statements = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&session_statements);
     db::listen(move |query| {

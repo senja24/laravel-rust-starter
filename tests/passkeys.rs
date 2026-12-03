@@ -1027,3 +1027,22 @@ fn passkey_names_lose_hidden_characters() {
     assert_eq!(clean_name(&"é".repeat(101)), Err(NAME_INVALID));
     assert_eq!(clean_name(&"é".repeat(100)).map(|name| name.chars().count()), Ok(100));
 }
+
+/// A passkey signs in without the password, so none is added while an email change can still be
+/// undone: whoever changed the email would otherwise keep a way in after the restore.
+#[laravel::test]
+async fn no_passkey_is_added_while_an_email_change_can_be_undone(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    app::support::email_restores::issue(user.id, "previous@example.test").await?;
+
+    app.post(OPTIONS)
+        .acting_as(&user)
+        .with_session(confirmed())
+        .json(json!({}))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(failure("error.passkey_restore_pending"))
+        .assert_session_missing("passkey.register");
+
+    Ok(())
+}

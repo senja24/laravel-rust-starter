@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use webauthn_rs::prelude::{CreationChallengeResponse, PasskeyRegistration, Url, Webauthn, WebauthnBuilder};
 
 use crate::models::Passkey;
-use crate::support::{now_seconds, safe_path};
+use crate::support::{now_seconds, safe_path, visible_text};
 
 pub const REGISTRATION: &str = "passkey.register";
 pub const LOGIN: &str = "passkey.login";
@@ -22,6 +22,9 @@ pub const LIMIT: &str = "error.passkey_limit";
 pub const NAME_INVALID: &str = "error.passkey_name";
 pub const NAME_CHARACTERS: &str = "validation.allowed_characters|attribute=attribute.passkey_name";
 pub const TWO_FACTOR_REQUIRED: &str = "error.passkey_two_factor";
+/// A passkey signs in without the password, so none is added while an email change can still be
+/// undone: whoever changed the email could otherwise keep a way in after the restore.
+pub const RESTORE_PENDING: &str = "error.passkey_restore_pending";
 pub const NAME_MAX: usize = 100;
 
 const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -102,7 +105,7 @@ fn nonce_key(nonce: &str) -> String {
 /// The name without control, format and bidirectional characters, which can disguise a name in the
 /// list and in emails, or `Err` with the error for the `name` field.
 pub fn clean_name(raw: &str) -> Result<String, &'static str> {
-    let visible: String = raw.chars().filter(|c| !is_hidden(*c)).collect();
+    let visible = visible_text(raw);
     let name = visible.trim();
 
     if name.is_empty() || name.chars().count() > NAME_MAX {
@@ -114,14 +117,6 @@ pub fn clean_name(raw: &str) -> Result<String, &'static str> {
     }
 
     Ok(name.to_owned())
-}
-
-fn is_hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}'
-        )
 }
 
 fn is_allowed(c: char) -> bool {

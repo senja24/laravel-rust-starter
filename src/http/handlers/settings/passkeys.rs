@@ -10,6 +10,7 @@ use webauthn_rs::prelude::{RegisterPublicKeyCredential, Webauthn};
 
 use crate::mail::{SecurityEvent, SecurityNotice, tolerate_unsent_notice};
 use crate::models::{Passkey, User};
+use crate::support::email_restores;
 use crate::support::passkeys::{self, NAME_INVALID, PendingRegistration};
 
 enum Stored {
@@ -18,6 +19,7 @@ enum Stored {
     Limit,
     /// The password changed or two-factor was enabled while the ceremony ran.
     Stale,
+    RestorePending,
 }
 
 // Not `Valid<T>`: the challenge must be pulled from the session before the body is parsed.
@@ -111,6 +113,10 @@ pub async fn store(
             return Ok(Stored::Stale);
         }
 
+        if email_restores::has_outstanding(user.id).await? {
+            return Ok(Stored::RestorePending);
+        }
+
         if Passkey::query()
             .filter(Passkey::credential_id.eq(&credential_id))
             .exists()
@@ -151,6 +157,7 @@ pub async fn store(
         Ok(Some(Stored::Exists)) => invalid!(passkey => passkeys::EXISTS),
         Err(error) if db::is_unique_violation(&error) => invalid!(passkey => passkeys::EXISTS),
         Ok(Some(Stored::Limit)) => invalid!(passkey => passkeys::LIMIT),
+        Ok(Some(Stored::RestorePending)) => invalid!(passkey => passkeys::RESTORE_PENDING),
         Ok(Some(Stored::Stale)) => {
             tracing::warn!(
                 user.id = user.id,

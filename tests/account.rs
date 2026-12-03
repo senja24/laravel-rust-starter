@@ -1585,3 +1585,90 @@ async fn logging_in_from_a_lazy_page_leaves_the_guest_cookie_logged_out(app: App
 
     Ok(())
 }
+
+#[laravel::test]
+async fn names_are_stored_without_hidden_or_separator_characters(app: Application) -> laravel::Result<()> {
+    app.post("/register")
+        .from("/register")
+        .form([
+            ("name", "\u{202E}\u{2028}\u{2029}"),
+            ("email", "hidden@example.test"),
+            ("password", NEW_PASSWORD),
+            ("password_confirmation", NEW_PASSWORD),
+        ])
+        .await
+        .assert_invalid_messages(&[("name", "validation.required|attribute=attribute.name")])
+        .assert_guest();
+
+    app.post("/register")
+        .form([
+            ("name", "Ali\u{202E}ce\u{2028}"),
+            ("email", "alice@example.test"),
+            ("password", NEW_PASSWORD),
+            ("password_confirmation", NEW_PASSWORD),
+        ])
+        .await
+        .assert_redirect_to("/");
+    let alice = User::query()
+        .filter(User::email.eq("alice@example.test"))
+        .first_or_fail()
+        .await?;
+    assert_eq!(alice.name, "Alice");
+
+    let user = User::factory().create().await?;
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .from("/settings/profile")
+        .form([("name", "Bo\u{2029}b\u{200F}"), ("email", user.email.as_str())])
+        .await
+        .assert_redirect_back_without_errors();
+    assert_eq!(User::find_or_fail(user.id).await?.name, "Bob");
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .from("/settings/profile")
+        .form([("name", "\u{2028}"), ("email", user.email.as_str())])
+        .await
+        .assert_invalid_messages(&[("name", "validation.required|attribute=attribute.name")]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_name_of_only_hangul_fillers_is_rejected(app: Application) -> laravel::Result<()> {
+    app.post("/register")
+        .from("/register")
+        .form([
+            ("name", "\u{3164}\u{3164}\u{115F}\u{2800}"),
+            ("email", "filler@example.test"),
+            ("password", NEW_PASSWORD),
+            ("password_confirmation", NEW_PASSWORD),
+        ])
+        .await
+        .assert_invalid_messages(&[("name", "validation.required|attribute=attribute.name")])
+        .assert_guest();
+
+    Ok(())
+}
+
+/// The address was taken behind the hold's back (as a stand-in for any way that can happen): the
+/// link is used up without applying, and the address is no longer held by it.
+#[laravel::test]
+async fn a_restore_whose_address_is_taken_releases_the_hold(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let url = email_restores::issue(user.id, "taken@example.test").await?;
+    let mut squatter = User::factory().create().await?;
+    update!(squatter {
+        email: "taken@example.test"
+    })
+    .await?;
+    assert!(email_restores::is_held("taken@example.test", None).await?);
+
+    app.post(&url[url.find("/email-restore/").expect("a restore path")..])
+        .await
+        .assert_session_has("status", "error.email_restore_invalid");
+
+    assert!(!email_restores::is_held("taken@example.test", None).await?);
+    assert!(!email_restores::has_outstanding(user.id).await?);
+
+    Ok(())
+}

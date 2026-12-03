@@ -1,4 +1,5 @@
 use laravel::auth::Passwords;
+use laravel::cache;
 use laravel::inertia::{self, Page, props};
 use laravel::mail;
 use laravel::prelude::*;
@@ -26,8 +27,14 @@ pub async fn create() -> Page {
 }
 
 pub async fn store(passwords: Passwords<User>, form: ValidRequest<ForgotPassword>) -> laravel::Result<Redirect> {
-    let email = form.email.as_str();
+    send_reset_link(&passwords, form.email.as_str()).await?;
 
+    Ok(Redirect::back().with("status", "status.reset_link_sent"))
+}
+
+/// Emails the account at `email`, if any, a link to the reset page in the account's language. Also
+/// used after an administrator's two-factor reset, which leaves the account with a random password.
+pub async fn send_reset_link(passwords: &Passwords<User>, email: &str) -> laravel::Result<()> {
     passwords
         .send_reset_link_with(email, async |user, token| {
             // `route!` takes its host from the request's Host header, which the client controls,
@@ -42,9 +49,20 @@ pub async fn store(passwords: Passwords<User>, form: ValidRequest<ForgotPassword
 
             mail::to(&user).queue(ResetPasswordLink { url, language }).await
         })
-        .await?;
+        .await
+}
 
-    Ok(Redirect::back().with("status", "status.reset_link_sent"))
+/// Sends a reset link even when one went out in the last minute, which `send_reset_link` skips, so
+/// the email an administrator's two-factor reset promises always arrives. The previous link stops
+/// working, as it would with any new one.
+///
+/// The framework keeps its resend guard under `password_reset:web:{user id}` in the default cache
+/// and offers no way to skip it, so that entry is removed first. Check the key on every laravel-rust
+/// upgrade.
+pub async fn send_fresh_reset_link(passwords: &Passwords<User>, user_id: i64, email: &str) -> laravel::Result<()> {
+    cache::forget(&format!("password_reset:web:{user_id}")).await?;
+
+    send_reset_link(passwords, email).await
 }
 
 /// `app_url` followed by the path and query of the absolute URL `route`, or `None` when `route`

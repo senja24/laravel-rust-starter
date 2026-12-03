@@ -177,4 +177,25 @@ export const admin: Record<keyof typeof idAdmin, string> = {
     'admin.users.empty_title': 'No users yet',
     'admin.users.empty_description': 'Users who sign up will show up here.',
     'admin.actions.saving': 'Saving...',
+    'admin.users.two_factor_badge': '2FA',
+    'admin.users.passkeys_badge': '{count} passkeys',
+    'admin.users.no_two_factor': 'No 2FA',
+    'admin.users.security_title': 'Sign-in security',
+    'admin.users.reset_two_factor': 'Reset 2FA',
+    'admin.users.reset_two_factor_title': 'Reset two-factor authentication?',
+    'admin.users.reset_two_factor_description':
+        'This turns off two-factor authentication for {name}, removes all of their passkeys and replaces their password with a random one, which signs them out on every device and emails them a link to choose a new password. Their email address stays the same. Only do this after confirming who is asking by phone or in person.',
+    'admin.users.reset_two_factor_confirm': 'Yes, reset',
+    'admin.users.reset_two_factor_code_hint': 'Enter the 6-digit code from your own authenticator app to confirm.',
+    'admin.users.passkeys_badge_one': '1 passkey',
+    'admin.users.reset_needs_own_two_factor':
+        "To reset other users' two-factor authentication, turn on two-factor authentication on your own account first.",
+    'admin.users.reset_restore_pending':
+        'This user can still undo their last email change. Ask them to use the email restore link first.',
+    'admin.users.role_change_code_hint':
+        'Making someone an admin, or removing an admin, needs the 6-digit code from your own authenticator app.',
+    'admin.users.role_change_needs_own_two_factor':
+        'To make someone an admin or remove an admin, turn on two-factor authentication on your own account first.',
+    'admin.users.delete_admin_code_hint':
+        'Deleting an admin account needs the 6-digit code from your own authenticator app.',
 };

@@ -2,6 +2,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::models::{Can, Category, Language, Post, PostStatus, Role, Tag, User};
+use crate::support::visible_text;
 
 #[derive(Serialize)]
 pub struct AuthUser {
@@ -201,15 +202,25 @@ pub struct AdminUser {
     pub role: Role,
     pub created_at: Timestamp,
     pub posts_count: u64,
+    /// Whether two-factor is on and how many passkeys the user has: only the facts an admin needs
+    /// to decide on a reset, never the secret, codes or credentials.
+    pub two_factor_enabled: bool,
+    pub passkeys_count: u64,
+    /// Whether the user can still undo an email change; a two-factor reset waits until they have.
+    pub email_restore_pending: bool,
 }
 
 impl AdminUser {
-    /// Expects the `posts` count to be loaded...
-    pub fn from_user(user: User) -> Self {
+    /// Expects the `posts` and `passkeys` counts to be loaded...
+    pub fn from_user(user: User, email_restore_pending: bool) -> Self {
         Self {
+            email_restore_pending,
             posts_count: user.posts.count(),
+            two_factor_enabled: user.has_two_factor(),
+            passkeys_count: user.passkeys.count(),
             id: user.id,
-            name: user.name,
+            // Rows from before names were cleaned on input may still hold hidden characters.
+            name: visible_text(&user.name),
             email: user.email,
             role: user.role,
             created_at: user.created_at,

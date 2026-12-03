@@ -7,7 +7,10 @@ use laravel::validation::{ValidRequest, invalid};
 
 use crate::mail::language_of;
 use crate::models::User;
-use crate::support::email_restores;
+use crate::support::{clean_person_name, email_restores};
+
+/// Also the error when a name is only hidden or separator characters, which aren't kept.
+pub const NAME_REQUIRED: &str = "validation.required|attribute=attribute.name";
 
 #[laravel::input]
 #[validate(anyone)]
@@ -43,13 +46,17 @@ pub async fn create() -> Page {
 }
 
 pub async fn store(auth: Auth<User>, form: ValidRequest<Register>) -> laravel::Result<Redirect> {
+    let Some(name) = clean_person_name(&form.name) else {
+        invalid!(name => NAME_REQUIRED);
+    };
+
     // An address whose owner can still undo an email change stays theirs until the link expires.
     if email_restores::is_held(&form.email, None).await? {
         invalid!(email => "validation.unique|attribute=attribute.email");
     }
 
     let user = create!(User {
-        name: &form.name,
+        name: &name,
         email: &form.email,
         password: &form.password,
         locale: language_of(form.request()),

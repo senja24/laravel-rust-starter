@@ -68,6 +68,9 @@ export type AdminUser = {
     role: Role;
     created_at: Timestamp;
     posts_count: number;
+    two_factor_enabled: boolean;
+    passkeys_count: number;
+    email_restore_pending: boolean;
 };
 export type PageLink = { url: string | null; label: string; page?: number; active: boolean };
 export type Paginator<T> = {
@@ -114,8 +117,12 @@ export type AdminPostsEditProps = { post: AdminPost; categories: Category[]; tag
 export type TaxonomyFilters = { search: string | null };
 export type AdminCategoriesIndexProps = { categories: Paginator<Category>; filters: TaxonomyFilters };
 export type AdminTagsIndexProps = { tags: Paginator<Tag>; filters: TaxonomyFilters };
-export type AdminUsersIndexProps = { users: Paginator<AdminUser>; filters: { search: string | null } };
-export type AdminUsersEditProps = { user: AdminUser; roles: Role[] };
+export type AdminUsersIndexProps = {
+    users: Paginator<AdminUser>;
+    filters: { search: string | null };
+    actor_two_factor: boolean;
+};
+export type AdminUsersEditProps = { user: AdminUser; roles: Role[]; actor_two_factor: boolean };
 
 declare module '@inertiajs/core' {
     export interface InertiaConfig {

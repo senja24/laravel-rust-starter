@@ -6,7 +6,8 @@ use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Language, Post};
+use crate::models::{Language, Passkey, Post};
+use crate::support::visible_text;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
 #[serde(rename_all = "snake_case")]
@@ -98,6 +99,9 @@ pub struct User {
 
     #[has_many]
     pub posts: HasMany<Post>,
+
+    #[has_many]
+    pub passkeys: HasMany<Passkey>,
 }
 
 impl User {
@@ -109,7 +113,7 @@ impl User {
 
 impl From<&User> for Address {
     fn from(user: &User) -> Self {
-        Address::new(&user.email).with_name(&user.name)
+        Address::new(&user.email).with_name(visible_text(&user.name))
     }
 }
 
@@ -126,6 +130,12 @@ impl UserPolicy {
     }
 
     pub fn delete(user: &User, target: &User) -> bool {
+        user.role.can_manage_users() && user.id != target.id
+    }
+
+    /// Admins reset another user's two-factor and passkeys after confirming who they are out of
+    /// band; their own go through their security settings.
+    pub fn reset_two_factor(user: &User, target: &User) -> bool {
         user.role.can_manage_users() && user.id != target.id
     }
 }

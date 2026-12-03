@@ -175,4 +175,26 @@ export const admin = {
     'admin.users.empty_title': 'Belum ada pengguna',
     'admin.users.empty_description': 'Pengguna yang mendaftar akan muncul di sini.',
     'admin.actions.saving': 'Menyimpan...',
+    'admin.users.two_factor_badge': '2FA',
+    'admin.users.passkeys_badge': '{count} kunci sandi',
+    'admin.users.no_two_factor': 'Tanpa 2FA',
+    'admin.users.security_title': 'Keamanan masuk',
+    'admin.users.reset_two_factor': 'Atur ulang 2FA',
+    'admin.users.reset_two_factor_title': 'Atur ulang autentikasi dua faktor?',
+    'admin.users.reset_two_factor_description':
+        'Autentikasi dua faktor milik {name} akan dimatikan, semua kunci sandinya dihapus, dan kata sandinya diganti dengan kata sandi acak, sehingga ia keluar dari semua perangkat dan menerima tautan untuk membuat kata sandi baru. Emailnya tidak berubah. Lakukan ini hanya setelah memastikan identitas orang yang meminta lewat telepon atau secara langsung.',
+    'admin.users.reset_two_factor_confirm': 'Ya, atur ulang',
+    'admin.users.reset_two_factor_code_hint':
+        'Masukkan kode 6 digit dari aplikasi autentikator Anda sendiri untuk mengonfirmasi.',
+    'admin.users.passkeys_badge_one': '1 kunci sandi',
+    'admin.users.reset_needs_own_two_factor':
+        'Untuk mengatur ulang autentikasi dua faktor pengguna lain, aktifkan dulu autentikasi dua faktor di akun Anda sendiri.',
+    'admin.users.reset_restore_pending':
+        'Pengguna ini masih bisa membatalkan perubahan email terakhirnya. Minta ia memakai tautan pemulihan email lebih dulu.',
+    'admin.users.role_change_code_hint':
+        'Menjadikan atau mencabut peran admin memerlukan kode 6 digit dari aplikasi autentikator Anda sendiri.',
+    'admin.users.role_change_needs_own_two_factor':
+        'Untuk menjadikan atau mencabut peran admin, aktifkan dulu autentikasi dua faktor di akun Anda sendiri.',
+    'admin.users.delete_admin_code_hint':
+        'Menghapus akun admin memerlukan kode 6 digit dari aplikasi autentikator Anda sendiri.',
 } as const;

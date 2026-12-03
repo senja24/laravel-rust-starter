@@ -77,6 +77,31 @@ pub enum SecurityEvent {
     TwoFactorDisabled,
     RecoveryCodesRegenerated,
     SecondFactorFailures,
+    /// Sent to the user whose two-factor and passkeys an administrator reset.
+    TwoFactorResetByAdmin,
+    /// Sent to every administrator, the one who acted included, naming who reset whose two-factor.
+    TwoFactorResetForAdmins {
+        actor: String,
+        target: String,
+    },
+    /// Sent to the user whose role an administrator changed, without naming the administrator.
+    /// Roles are their snake_case names.
+    RoleChanged {
+        from: String,
+        to: String,
+    },
+    /// Sent to every administrator about a role change.
+    RoleChangedForAdmins {
+        actor: String,
+        target: String,
+        from: String,
+        to: String,
+    },
+    /// Sent to the other administrators when an admin account is deleted.
+    AdminDeletedForAdmins {
+        actor: String,
+        target: String,
+    },
 }
 
 impl SecurityEvent {
@@ -94,6 +119,11 @@ impl SecurityEvent {
             Self::TwoFactorDisabled => "two_factor_disabled",
             Self::RecoveryCodesRegenerated => "recovery_codes_regenerated",
             Self::SecondFactorFailures => "second_factor_failures",
+            Self::TwoFactorResetByAdmin => "two_factor_reset_by_admin",
+            Self::TwoFactorResetForAdmins { .. } => "two_factor_reset_for_admins",
+            Self::RoleChanged { .. } => "role_changed",
+            Self::RoleChangedForAdmins { .. } => "role_changed_for_admins",
+            Self::AdminDeletedForAdmins { .. } => "admin_deleted_for_admins",
         }
     }
 
@@ -110,6 +140,13 @@ impl SecurityEvent {
             (Self::TwoFactorDisabled, Language::En) => "Two-factor authentication was turned off",
             (Self::RecoveryCodesRegenerated, Language::En) => "New recovery codes were created",
             (Self::SecondFactorFailures, Language::En) => "Several wrong sign-in codes were entered",
+            (Self::TwoFactorResetByAdmin, Language::En) => "An administrator reset your two-factor authentication",
+            (Self::TwoFactorResetForAdmins { .. }, Language::En) => {
+                "An administrator reset a user's two-factor authentication"
+            }
+            (Self::RoleChanged { .. }, Language::En) => "Your role was changed",
+            (Self::RoleChangedForAdmins { .. }, Language::En) => "An administrator changed a user's role",
+            (Self::AdminDeletedForAdmins { .. }, Language::En) => "An administrator account was deleted",
             (Self::PasskeyAdded(_), Language::Id) => "Kunci sandi baru ditambahkan ke akun Anda",
             (Self::PasskeyRemoved(_), Language::Id) => "Kunci sandi dihapus dari akun Anda",
             (Self::PasswordReset { .. }, Language::Id) => "Kata sandi Anda diatur ulang",
@@ -121,6 +158,13 @@ impl SecurityEvent {
             (Self::TwoFactorDisabled, Language::Id) => "Autentikasi dua faktor dinonaktifkan",
             (Self::RecoveryCodesRegenerated, Language::Id) => "Kode pemulihan baru dibuat",
             (Self::SecondFactorFailures, Language::Id) => "Beberapa kode masuk yang salah dimasukkan",
+            (Self::TwoFactorResetByAdmin, Language::Id) => "Administrator mengatur ulang autentikasi dua faktor Anda",
+            (Self::TwoFactorResetForAdmins { .. }, Language::Id) => {
+                "Administrator mengatur ulang autentikasi dua faktor seorang pengguna"
+            }
+            (Self::RoleChanged { .. }, Language::Id) => "Peran Anda diubah",
+            (Self::RoleChangedForAdmins { .. }, Language::Id) => "Administrator mengubah peran seorang pengguna",
+            (Self::AdminDeletedForAdmins { .. }, Language::Id) => "Sebuah akun administrator dihapus",
         }
     }
 }
@@ -169,6 +213,18 @@ impl Mailable for SecurityNotice {
             _ => ("", &[][..], 0, "", ""),
         };
         let kind = self.event.kind();
+        let (actor, target, role_from, role_to) = match &self.event {
+            SecurityEvent::TwoFactorResetForAdmins { actor, target }
+            | SecurityEvent::AdminDeletedForAdmins { actor, target } => (actor.as_str(), target.as_str(), "", ""),
+            SecurityEvent::RoleChanged { from, to } => ("", "", from.as_str(), to.as_str()),
+            SecurityEvent::RoleChangedForAdmins {
+                actor,
+                target,
+                from,
+                to,
+            } => (actor.as_str(), target.as_str(), from.as_str(), to.as_str()),
+            _ => ("", "", "", ""),
+        };
 
         Ok(Message::new().subject(self.event.subject(self.language)).view(view(
             template,
@@ -179,6 +235,10 @@ impl Mailable for SecurityNotice {
                 passkeys,
                 masked_email,
                 restore_url,
+                actor,
+                target,
+                role_from,
+                role_to,
                 occurred_at => self.occurred_at,
                 url => self.security_url,
             },

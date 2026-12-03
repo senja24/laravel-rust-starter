@@ -47,4 +47,19 @@ export const server = {
     'toast.two_factor_disabled': 'Autentikasi dua faktor dinonaktifkan.',
     'toast.recovery_codes_regenerated': 'Kode pemulihan dibuat ulang.',
     'toast.account_deleted': 'Akun Anda telah dihapus.',
+    'toast.two_factor_reset': 'Autentikasi dua faktor dan kunci sandi pengguna diatur ulang.',
+    'error.two_factor_reset_nothing':
+        'Pengguna ini tidak punya autentikasi dua faktor atau kunci sandi untuk diatur ulang.',
+    'error.two_factor_reset_actor_needs_two_factor':
+        'Aktifkan dulu autentikasi dua faktor dengan aplikasi autentikator di akun Anda sendiri sebelum mengatur ulang milik pengguna lain.',
+    'error.two_factor_reset_restore_pending':
+        'Pengguna ini masih bisa membatalkan perubahan email terakhirnya. Minta ia memakai tautan pemulihan email lebih dulu.',
+    'error.two_factor_reset_cap':
+        'Anda sudah mencapai batas pengaturan ulang autentikasi dua faktor hari ini. Coba lagi besok.',
+    'error.passkey_restore_pending':
+        'Alamat email akun ini baru saja diubah dan perubahan itu masih bisa dibatalkan lewat tautan yang dikirim ke alamat lama. Pakai tautan itu, atau tunggu sampai kedaluwarsa (7 hari), sebelum menambah kunci sandi.',
+    'error.role_change_actor_needs_two_factor':
+        'Aktifkan dulu autentikasi dua faktor dengan aplikasi autentikator di akun Anda sendiri sebelum menjadikan atau mencabut peran admin.',
+    'error.two_factor_reset_cap_unavailable':
+        'Batas harian pengaturan ulang tidak bisa diperiksa saat ini, jadi pengaturan ulang ditolak. Coba lagi sebentar lagi.',
 } as const;

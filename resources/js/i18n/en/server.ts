@@ -50,4 +50,17 @@ export const server: Record<keyof typeof idServer, string> = {
     'toast.two_factor_disabled': 'Two-factor authentication disabled.',
     'toast.recovery_codes_regenerated': 'Recovery codes regenerated.',
     'toast.account_deleted': 'Your account has been deleted.',
+    'toast.two_factor_reset': "The user's two-factor authentication and passkeys were reset.",
+    'error.two_factor_reset_nothing': 'This user has no two-factor authentication or passkeys to reset.',
+    'error.two_factor_reset_actor_needs_two_factor':
+        "Turn on two-factor authentication with an authenticator app on your own account before resetting another user's.",
+    'error.two_factor_reset_restore_pending':
+        'This user can still undo their last email change. Ask them to use the email restore link first.',
+    'error.two_factor_reset_cap': "You have reached today's limit for two-factor resets. Try again tomorrow.",
+    'error.passkey_restore_pending':
+        "This account's email address was changed recently, and that change can still be undone with the link sent to the previous address. Use that link, or wait until it expires (7 days), before adding a passkey.",
+    'error.role_change_actor_needs_two_factor':
+        'Turn on two-factor authentication with an authenticator app on your own account before making someone an admin or removing an admin.',
+    'error.two_factor_reset_cap_unavailable':
+        "The daily reset limit can't be checked right now, so the reset was refused. Try again shortly.",
 };

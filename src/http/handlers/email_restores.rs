@@ -51,6 +51,7 @@ pub async fn store(Params(token): Params<String>) -> laravel::Result<Redirect> {
 
         if taken {
             tracing::warn!(user.id = user.id, "Email restore found its address taken");
+            email_restores::abandon(&restore).await?;
 
             return Ok(None);
         }

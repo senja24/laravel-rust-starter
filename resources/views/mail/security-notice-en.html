@@ -2,6 +2,7 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
+    {% set roles = {"admin": "Admin", "editor": "Editor", "writer": "Writer", "member": "Member", "": ""} %}
     {% if kind == "passkey_added" %}
         <h1>A passkey was added</h1>
         <p>A new passkey named <strong>{{ name }}</strong> was added to your {{ app_name }} account. It can be used to sign in without your password or authentication code.</p>
@@ -45,6 +46,22 @@
     {% elif kind == "recovery_codes_regenerated" %}
         <h1>New recovery codes were created</h1>
         <p>New two-factor recovery codes were created for your {{ app_name }} account. Your old recovery codes no longer work.</p>
+    {% elif kind == "two_factor_reset_by_admin" %}
+        <h1>Your two-factor authentication was reset</h1>
+        <p>An administrator of {{ app_name }} reset two-factor authentication on your account, removed all of its passkeys and replaced your password with a random one, which signed you out on every device. Your email address is unchanged.</p>
+        <p>A separate email has a link to choose a new password; you can also use "Forgot password" on the login page. After you sign in, set up two-factor authentication and passkeys again under Settings, Security. If you didn't ask for this, contact the administrator straight away.</p>
+    {% elif kind == "two_factor_reset_for_admins" %}
+        <h1>A user's two-factor authentication was reset</h1>
+        <p>{{ actor }} reset two-factor authentication, removed all passkeys and replaced the password of {{ target }} on {{ app_name }}. That user was signed out on every device and was sent a link to choose a new password.</p>
+    {% elif kind == "role_changed" %}
+        <h1>Your role was changed</h1>
+        <p>An administrator changed your role on {{ app_name }} from {{ roles[role_from] }} to {{ roles[role_to] }}. If you didn't expect this, contact an administrator.</p>
+    {% elif kind == "role_changed_for_admins" %}
+        <h1>A user's role was changed</h1>
+        <p>{{ actor }} changed the role of {{ target }} on {{ app_name }} from {{ roles[role_from] }} to {{ roles[role_to] }}.</p>
+    {% elif kind == "admin_deleted_for_admins" %}
+        <h1>An administrator account was deleted</h1>
+        <p>{{ actor }} deleted the administrator account of {{ target }} on {{ app_name }}.</p>
     {% else %}
         <h1>Several wrong sign-in codes were entered</h1>
         <p>In the last hour, several wrong authentication or recovery codes were entered for your {{ app_name }} account. Whoever entered them may know your password.</p>
@@ -54,11 +71,11 @@
 
     {% if kind == "password_reset" %}
         <p>If you didn't reset your password, reset it again now and check your account's passkeys.</p>
-    {% elif kind != "email_changed" and kind != "email_restored_elsewhere" %}
+    {% elif kind not in ["email_changed", "email_restored_elsewhere", "two_factor_reset_by_admin", "two_factor_reset_for_admins", "role_changed", "role_changed_for_admins", "admin_deleted_for_admins"] %}
         <p>If this wasn't you, reset your password now and remove any passkey you don't recognize.</p>
     {% endif %}
 
-    {% if kind != "email_changed" and kind != "email_restored_elsewhere" %}
+    {% if kind not in ["email_changed", "email_restored_elsewhere", "two_factor_reset_for_admins", "role_changed", "role_changed_for_admins", "admin_deleted_for_admins"] %}
         {{ mail.button("Review your security settings", url) }}
     {% endif %}
 {% endblock %}
@@ -66,7 +83,7 @@
 {% block subcopy %}
     {% if kind == "email_changed" %}
         {% call mail.subcopy() %}If the button doesn't work, paste this URL into your browser: <a href="{{ restore_url }}">{{ restore_url }}</a>{% endcall %}
-    {% elif kind != "email_restored_elsewhere" %}
+    {% elif kind not in ["email_restored_elsewhere", "two_factor_reset_for_admins", "role_changed", "role_changed_for_admins", "admin_deleted_for_admins"] %}
         {% call mail.subcopy() %}If the button doesn't work, paste this URL into your browser: <a href="{{ url }}">{{ url }}</a>{% endcall %}
     {% endif %}
 {% endblock %}

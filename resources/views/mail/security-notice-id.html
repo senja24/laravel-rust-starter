@@ -4,6 +4,7 @@
 {% block footer %}{% call mail.footer() %}&copy; {{ app_name }}. Hak cipta dilindungi undang-undang.{% endcall %}{% endblock %}
 
 {% block content %}
+    {% set roles = {"admin": "Admin", "editor": "Editor", "writer": "Penulis", "member": "Anggota", "": ""} %}
     {% if kind == "passkey_added" %}
         <h1>Kunci sandi baru ditambahkan</h1>
         <p>Kunci sandi (passkey) baru bernama <strong>{{ name }}</strong> ditambahkan ke akun {{ app_name }} Anda. Kunci sandi ini bisa dipakai untuk masuk tanpa kata sandi atau kode autentikasi.</p>
@@ -47,6 +48,22 @@
     {% elif kind == "recovery_codes_regenerated" %}
         <h1>Kode pemulihan baru dibuat</h1>
         <p>Kode pemulihan dua faktor yang baru dibuat untuk akun {{ app_name }} Anda. Kode pemulihan yang lama tidak berlaku lagi.</p>
+    {% elif kind == "two_factor_reset_by_admin" %}
+        <h1>Autentikasi dua faktor Anda diatur ulang</h1>
+        <p>Administrator {{ app_name }} mengatur ulang autentikasi dua faktor di akun Anda, menghapus semua kunci sandinya, dan mengganti kata sandi Anda dengan kata sandi acak, sehingga Anda dikeluarkan dari semua perangkat. Alamat email Anda tidak berubah.</p>
+        <p>Email terpisah berisi tautan untuk membuat kata sandi baru; Anda juga bisa memakai "Lupa kata sandi" di halaman masuk. Setelah masuk, aktifkan lagi autentikasi dua faktor dan kunci sandi di Pengaturan, Keamanan. Jika Anda tidak memintanya, segera hubungi administrator.</p>
+    {% elif kind == "two_factor_reset_for_admins" %}
+        <h1>Autentikasi dua faktor seorang pengguna diatur ulang</h1>
+        <p>{{ actor }} mengatur ulang autentikasi dua faktor, menghapus semua kunci sandi, dan mengganti kata sandi milik {{ target }} di {{ app_name }}. Pengguna itu dikeluarkan dari semua perangkat dan dikirimi tautan untuk membuat kata sandi baru.</p>
+    {% elif kind == "role_changed" %}
+        <h1>Peran Anda diubah</h1>
+        <p>Seorang administrator mengubah peran Anda di {{ app_name }} dari {{ roles[role_from] }} menjadi {{ roles[role_to] }}. Jika Anda tidak mengharapkannya, hubungi administrator.</p>
+    {% elif kind == "role_changed_for_admins" %}
+        <h1>Peran seorang pengguna diubah</h1>
+        <p>{{ actor }} mengubah peran {{ target }} di {{ app_name }} dari {{ roles[role_from] }} menjadi {{ roles[role_to] }}.</p>
+    {% elif kind == "admin_deleted_for_admins" %}
+        <h1>Sebuah akun administrator dihapus</h1>
+        <p>{{ actor }} menghapus akun administrator milik {{ target }} di {{ app_name }}.</p>
     {% else %}
         <h1>Beberapa kode masuk yang salah dimasukkan</h1>
         <p>Dalam satu jam terakhir, beberapa kode autentikasi atau kode pemulihan yang salah dimasukkan untuk akun {{ app_name }} Anda. Orang yang memasukkannya mungkin tahu kata sandi Anda.</p>
@@ -56,11 +73,11 @@
 
     {% if kind == "password_reset" %}
         <p>Jika Anda tidak mengatur ulang kata sandi, segera atur ulang lagi dan periksa kunci sandi di akun Anda.</p>
-    {% elif kind != "email_changed" and kind != "email_restored_elsewhere" %}
+    {% elif kind not in ["email_changed", "email_restored_elsewhere", "two_factor_reset_by_admin", "two_factor_reset_for_admins", "role_changed", "role_changed_for_admins", "admin_deleted_for_admins"] %}
         <p>Jika ini bukan Anda, segera atur ulang kata sandi dan hapus kunci sandi yang tidak Anda kenal.</p>
     {% endif %}
 
-    {% if kind != "email_changed" and kind != "email_restored_elsewhere" %}
+    {% if kind not in ["email_changed", "email_restored_elsewhere", "two_factor_reset_for_admins", "role_changed", "role_changed_for_admins", "admin_deleted_for_admins"] %}
         {{ mail.button("Buka pengaturan keamanan", url) }}
     {% endif %}
 {% endblock %}
@@ -68,7 +85,7 @@
 {% block subcopy %}
     {% if kind == "email_changed" %}
         {% call mail.subcopy() %}Jika tombol tidak berfungsi, salin dan tempel URL ini di peramban Anda: <a href="{{ restore_url }}">{{ restore_url }}</a>{% endcall %}
-    {% elif kind != "email_restored_elsewhere" %}
+    {% elif kind not in ["email_restored_elsewhere", "two_factor_reset_for_admins", "role_changed", "role_changed_for_admins", "admin_deleted_for_admins"] %}
         {% call mail.subcopy() %}Jika tombol tidak berfungsi, salin dan tempel URL ini di peramban Anda: <a href="{{ url }}">{{ url }}</a>{% endcall %}
     {% endif %}
 {% endblock %}
