@@ -2,6 +2,43 @@
 
 Company profile site and blog CMS built in Rust on [laravel-rust](https://crates.io/crates/laravel-rust), with an Inertia + React frontend.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/landing.webp" alt="Landing page" width="100%"></td>
+    <td><img src="docs/screenshots/blog.webp" alt="Blog" width="100%"></td>
+  </tr>
+  <tr>
+    <td>Landing</td>
+    <td>Blog</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/login.webp" alt="Login" width="100%"></td>
+    <td><img src="docs/screenshots/dashboard.webp" alt="Admin dashboard" width="100%"></td>
+  </tr>
+  <tr>
+    <td>Login</td>
+    <td>Admin dashboard</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/posts.webp" alt="Posts" width="100%"></td>
+    <td><img src="docs/screenshots/post-editor.webp" alt="Post editor" width="100%"></td>
+  </tr>
+  <tr>
+    <td>Posts</td>
+    <td>Post editor</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/settings-security.webp" alt="Security settings" width="100%"></td>
+    <td><img src="docs/screenshots/dashboard-dark.webp" alt="Dark mode" width="100%"></td>
+  </tr>
+  <tr>
+    <td>Security settings</td>
+    <td>Dark mode</td>
+  </tr>
+</table>
+
 ## Tech stack
 
 - **Rust** 1.99 minimum (`rust-version` in `Cargo.toml`), built on stable; edition 2024.
