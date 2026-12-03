@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
 import { useT } from '@/i18n';
-import AuthLayout from '@/layouts/auth-layout';
+import { authLayout } from '@/layouts/auth-layout';
 
 export default function AuthLogin() {
     const t = useT();
@@ -23,7 +23,7 @@ export default function AuthLogin() {
     }
 
     return (
-        <AuthLayout title={t('auth.login.title')} description={t('auth.login.subtitle')}>
+        <>
             <StatusMessage />
             <PasskeyVerify />
             <form onSubmit={submit} className="flex flex-col gap-6">
@@ -78,6 +78,8 @@ export default function AuthLogin() {
                     {t('auth.login.no_account')} <TextLink href="/register">{t('auth.login.register_link')}</TextLink>
                 </div>
             </form>
-        </AuthLayout>
+        </>
     );
 }
+
+AuthLogin.layout = authLayout('auth.login.title', 'auth.login.subtitle');

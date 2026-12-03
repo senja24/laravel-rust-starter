@@ -6,7 +6,7 @@ use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::Post;
+use crate::models::{Language, Post};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
 #[serde(rename_all = "snake_case")]
@@ -82,6 +82,9 @@ pub struct User {
     pub remember_token: Option<RememberToken>,
     #[default]
     pub role: Role,
+    /// The language the user last picked, used for mail sent to them whoever triggered it.
+    #[default]
+    pub locale: Language,
     #[serde(skip)]
     pub two_factor_secret: Option<Encrypted<String>>,
     #[serde(skip)]

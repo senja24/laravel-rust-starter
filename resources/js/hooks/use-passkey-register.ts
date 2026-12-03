@@ -1,6 +1,6 @@
 import { router, useHttp } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 
 import { tr, type TKey } from '@/i18n';
 import {
@@ -12,18 +12,21 @@ import {
     type CreationChallenge,
 } from '@/lib/webauthn';
 import type { Locale } from '@/types';
+import type { SecondFactor } from '@/types/settings';
 
 const OPTIONS_URL = '/settings/security/passkeys/options';
 const STORE_URL = '/settings/security/passkeys';
 
 export type UsePasskeyRegisterReturn = {
-    register: (name: string) => Promise<void>;
+    register: (name: string, secondFactor?: SecondFactor) => Promise<void>;
     /** Aborts a pending ceremony and clears any error or hint, e.g. when the form closes. */
     cancel: () => void;
     isLoading: boolean;
     /** True while the credential is being sent to the server; the ceremony can no longer be cancelled safely. */
     storing: boolean;
     error: string | null;
+    /** A rejected authentication or recovery code, shown on that field. */
+    codeError: string | null;
     cancelled: boolean;
     isSupported: boolean;
 };
@@ -42,11 +45,12 @@ export function usePasskeyRegister({
 }): UsePasskeyRegisterReturn {
     const optionsHttp = useHttp<Record<string, never>, CreationChallenge>();
     const storeHttp = useHttp<Record<string, never>, { toast: TKey }>();
-    const { post: postOptions, cancel: cancelOptions } = optionsHttp;
+    const { post: postOptions, transform: transformOptions, cancel: cancelOptions } = optionsHttp;
     const { post: postStore, transform, cancel: cancelStore } = storeHttp;
     const [isLoading, setIsLoading] = useState(false);
     const [storing, setStoring] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [codeError, setCodeError] = useState<string | null>(null);
     const [cancelled, setCancelled] = useState(false);
     const [isSupported] = useState(isWebAuthnSupported);
     const controllerRef = useRef<AbortController | null>(null);
@@ -61,6 +65,7 @@ export function usePasskeyRegister({
         setIsLoading(false);
         setStoring(false);
         setError(null);
+        setCodeError(null);
         setCancelled(false);
     }, [cancelOptions, cancelStore]);
 
@@ -74,7 +79,7 @@ export function usePasskeyRegister({
     }, [cancelOptions, cancelStore]);
 
     const register = useCallback(
-        async (name: string): Promise<void> => {
+        async (name: string, secondFactor?: SecondFactor): Promise<void> => {
             if (inFlightRef.current) {
                 return;
             }
@@ -88,6 +93,7 @@ export function usePasskeyRegister({
 
             let stale = false;
             let rejected: string | null = null;
+            let rejectedField = null as string | null;
             const callbacks = {
                 // Inertia rethrows after onHttpException, so the catch below runs and `stale` suppresses its error.
                 onHttpException: (response: { status: number }) => {
@@ -98,14 +104,17 @@ export function usePasskeyRegister({
                 },
                 onError: (errors: Record<string, string | string[]>) => {
                     rejected = firstErrorKey(errors);
+                    rejectedField = Object.keys(errors)[0] ?? null;
                 },
             };
 
             setIsLoading(true);
             setError(null);
+            setCodeError(null);
             setCancelled(false);
 
             try {
+                transformOptions(() => ({ ...secondFactor }));
                 const options = await postOptions(OPTIONS_URL, callbacks);
 
                 if (signal.aborted) {
@@ -113,7 +122,11 @@ export function usePasskeyRegister({
                 }
 
                 if (!options) {
-                    setError(rejected ?? 'error.passkey_failed');
+                    if (rejectedField === 'code' || rejectedField === 'recovery_code') {
+                        setCodeError(rejected ?? 'error.two_factor_invalid');
+                    } else {
+                        setError(rejected ?? 'error.passkey_failed');
+                    }
                     return;
                 }
 
@@ -137,6 +150,8 @@ export function usePasskeyRegister({
                 }
 
                 toast(tr(result.toast, locale));
+                // Saved by a fetch, so the global non-GET flush never ran; drop prefetched pages too.
+                router.flushAll();
                 onSuccess();
             } catch (caught) {
                 if (signal.aborted || stale) {
@@ -157,8 +172,8 @@ export function usePasskeyRegister({
                 }
             }
         },
-        [postOptions, postStore, transform, onSuccess, locale],
+        [postOptions, transformOptions, postStore, transform, onSuccess, locale],
     );
 
-    return { register, cancel, isLoading, storing, error, cancelled, isSupported };
+    return { register, cancel, isLoading, storing, error, codeError, cancelled, isSupported };
 }

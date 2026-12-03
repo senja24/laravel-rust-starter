@@ -39,7 +39,7 @@ export default function SettingsLayout({
                                     'bg-muted': isCurrentOrParentUrl(item.href),
                                 })}
                             >
-                                <Link href={item.href}>
+                                <Link href={item.href} prefetch>
                                     {item.icon && <item.icon className="h-4 w-4" />}
                                     {item.title}
                                 </Link>

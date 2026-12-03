@@ -8,24 +8,47 @@ use crate::models::{Tag, TagPolicy, User};
 #[laravel::input(fills = Tag)]
 #[validate(authorize(TagPolicy::create))]
 pub struct StoreTag {
-    #[validate(required, max_length(255), unique(Tag::name))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        unique(Tag::name).message("validation.unique|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.name",
+    )]
     pub name: String,
-    #[validate(required, max_length(255), lowercase, alpha_dash, ascii, unique(Tag::slug))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        lowercase.message("validation.lowercase|attribute=:attribute"),
+        alpha_dash.message("validation.alpha_dash|attribute=:attribute"),
+        ascii.message("validation.ascii|attribute=:attribute"),
+        unique(Tag::slug).message("validation.unique|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.slug",
+    )]
     pub slug: String,
 }
 
 #[laravel::input(fills = Tag)]
 #[validate(authorize(TagPolicy::update, route("tag")))]
 pub struct UpdateTag {
-    #[validate(required, max_length(255), unique(Tag::name, ignore = route("tag")))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        unique(Tag::name, ignore = route("tag")).message("validation.unique|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.name",
+    )]
     pub name: String,
     #[validate(
-        required,
-        max_length(255),
-        lowercase,
-        alpha_dash,
-        ascii,
-        unique(Tag::slug, ignore = route("tag"))
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        lowercase.message("validation.lowercase|attribute=:attribute"),
+        alpha_dash.message("validation.alpha_dash|attribute=:attribute"),
+        ascii.message("validation.ascii|attribute=:attribute"),
+        unique(Tag::slug, ignore = route("tag")).message("validation.unique|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.slug",
     )]
     pub slug: String,
 }

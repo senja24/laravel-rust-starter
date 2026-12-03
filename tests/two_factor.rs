@@ -1,6 +1,8 @@
-use app::models::{TWO_FACTOR_TEST_RECOVERY_CODES as RECOVERY_CODES, TWO_FACTOR_TEST_SECRET as SECRET, User};
-use app::support::now_seconds;
+use app::mail::SecurityNotice;
+use app::models::{Language, TWO_FACTOR_TEST_RECOVERY_CODES as RECOVERY_CODES, TWO_FACTOR_TEST_SECRET as SECRET, User};
+use app::support::{email_restores, now_seconds};
 use laravel::db::{self, col};
+use laravel::mail;
 use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -9,6 +11,9 @@ use totp_rs::{Algorithm, Builder, Secret, Totp};
 
 const PASSWORD: &str = "password";
 const CHALLENGE: &str = "/two-factor-challenge";
+const DISABLE: &str = "/settings/security/two-factor";
+const REVEAL: &str = "/settings/security/two-factor/recovery-codes/reveal";
+const RECOVERY_CODES_URL: &str = "/settings/security/two-factor/recovery-codes";
 
 fn totp(secret: &str) -> Totp {
     Builder::new()
@@ -421,24 +426,25 @@ async fn recovery_codes_are_listed_only_while_enabled(app: Application) -> larav
     let enabled = User::factory().with_two_factor().create().await?;
     let disabled = User::factory().create().await?;
 
-    app.get("/settings/security/two-factor/recovery-codes")
+    app.post(REVEAL)
         .acting_as(&enabled)
         .with_session(confirmed())
-        .header("accept", "application/json")
+        .json(json!({ "code": code(SECRET) }))
         .await
         .assert_ok()
         .assert_header_contains("cache-control", "no-store")
         .assert_json(json!(RECOVERY_CODES));
 
-    app.get("/settings/security/two-factor/recovery-codes")
+    app.post(REVEAL)
         .acting_as(&disabled)
         .with_session(confirmed())
-        .header("accept", "application/json")
+        .json(json!({ "code": code(SECRET) }))
         .await
         .assert_not_found();
-    app.post("/settings/security/two-factor/recovery-codes")
+    app.post(RECOVERY_CODES_URL)
         .acting_as(&disabled)
         .with_session(confirmed())
+        .json(json!({ "code": code(SECRET) }))
         .await
         .assert_not_found();
 
@@ -449,17 +455,19 @@ async fn recovery_codes_are_listed_only_while_enabled(app: Application) -> larav
 async fn managing_two_factor_needs_a_recently_confirmed_password(app: Application) -> laravel::Result<()> {
     let user = User::factory().with_two_factor().create().await?;
 
-    for path in [
-        "/settings/security/two-factor/setup",
-        "/settings/security/two-factor/recovery-codes",
-    ] {
-        app.get(path)
+    app.get("/settings/security/two-factor/setup")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/confirm-password");
+    app.get("/settings/security/two-factor/setup")
+        .acting_as(&user)
+        .header("accept", "application/json")
+        .await
+        .assert_status(423);
+    for path in [REVEAL, RECOVERY_CODES_URL] {
+        app.post(path)
             .acting_as(&user)
-            .await
-            .assert_redirect_to("/confirm-password");
-        app.get(path)
-            .acting_as(&user)
-            .header("accept", "application/json")
+            .json(json!({ "code": code(SECRET) }))
             .await
             .assert_status(423);
     }
@@ -470,6 +478,7 @@ async fn managing_two_factor_needs_a_recently_confirmed_password(app: Applicatio
         .assert_redirect_to("/confirm-password");
     app.delete("/settings/security/two-factor")
         .acting_as(&user)
+        .form([("code", code(SECRET))])
         .await
         .assert_redirect_to("/confirm-password");
     app.post("/settings/security/two-factor/confirm")
@@ -520,6 +529,7 @@ async fn disabling_clears_every_two_factor_column(app: Application) -> laravel::
         .acting_as(&user)
         .with_session(confirmed())
         .from("/settings/security")
+        .form([("code", code(SECRET))])
         .follow_redirects()
         .await
         .assert_ok()
@@ -545,21 +555,20 @@ async fn regenerating_recovery_codes_replaces_the_old_ones(app: Application) -> 
     app.freeze_time();
     let user = User::factory().with_two_factor().create().await?;
 
-    app.post("/settings/security/two-factor/recovery-codes")
+    let response = app
+        .post(RECOVERY_CODES_URL)
         .acting_as(&user)
         .with_session(confirmed())
-        .from("/settings/security")
-        .follow_redirects()
-        .await
-        .assert_ok()
-        .assert_inertia()
-        .flash("toast", "toast.recovery_codes_regenerated");
+        .json(json!({ "code": code(SECRET) }))
+        .await;
+    response.assert_ok().assert_header_contains("cache-control", "no-store");
 
     let codes = fresh(&user)
         .await
         .two_factor_recovery_codes
         .expect("recovery codes")
         .into_inner();
+    assert_eq!(response.json(), json!(codes));
     assert_eq!(codes.len(), 8);
     assert!(codes.iter().all(|code| !RECOVERY_CODES.contains(&code.as_str())));
 
@@ -962,4 +971,487 @@ async fn the_eleventh_challenge_request_in_a_minute_is_throttled(app: Applicatio
         .form([("code", "123456")])
         .await
         .assert_too_many_requests();
+}
+
+async fn disable_with(app: &Application, user: &User, field: &str, value: &str) -> TestResponse {
+    app.delete(DISABLE)
+        .acting_as(user)
+        .with_session(confirmed())
+        .from("/settings/security")
+        .form([(field, value)])
+        .await
+}
+
+async fn post_json(app: &Application, user: &User, path: &str, body: serde_json::Value) -> TestResponse {
+    app.post(path)
+        .acting_as(user)
+        .with_session(confirmed())
+        .json(body)
+        .await
+}
+
+fn invalid_json(field: &str, key: &str) -> serde_json::Value {
+    json!({ "message": key, "errors": { field: [key] } })
+}
+
+#[laravel::test]
+async fn disabling_needs_the_second_factor_and_tells_the_owner(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let mut user = User::factory().with_two_factor().create().await?;
+    update!(user { locale: Language::En }).await?;
+    let other = User::factory().with_two_factor().create().await?;
+    let mail = mail::fake();
+
+    app.delete(DISABLE)
+        .acting_as(&user)
+        .with_session(confirmed())
+        .from("/settings/security")
+        .await
+        .assert_invalid_messages(&[("code", "error.two_factor_required")]);
+    disable_with(&app, &user, "code", &wrong_code(SECRET))
+        .await
+        .assert_invalid_messages(&[("code", "error.two_factor_invalid")]);
+    assert!(fresh(&user).await.has_two_factor());
+    mail.assert_nothing_sent();
+
+    app.delete(DISABLE)
+        .acting_as(&user)
+        .with_session(confirmed())
+        .from("/settings/security")
+        .form([("code", code(SECRET))])
+        .await
+        .assert_redirect_to("/settings/security")
+        .assert_session_missing("errors");
+    assert!(!fresh(&user).await.has_two_factor());
+    assert!(fresh(&other).await.has_two_factor());
+
+    let queued = mail.queued::<SecurityNotice>();
+    assert_eq!(queued.len(), 1);
+    assert!(queued[0].has_to(&user.email) && !queued[0].has_to(&other.email));
+    assert_eq!(queued[0].subject(), "Two-factor authentication was turned off");
+    let text = queued[0].text().expect("the email has a text body");
+    assert!(text.contains("Signing in now needs only your password"), "{text}");
+    assert!(text.contains("/settings/security"), "{text}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn cancelling_a_pending_setup_needs_no_code_and_sends_nothing(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().with_two_factor().create().await?;
+    update!(user {
+        two_factor_confirmed_at: None::<Timestamp>
+    })
+    .await?;
+    let mail = mail::fake();
+
+    app.delete(DISABLE)
+        .acting_as(&user)
+        .with_session(confirmed())
+        .from("/settings/security")
+        .await
+        .assert_redirect_to("/settings/security")
+        .assert_session_missing("errors");
+
+    assert!(fresh(&user).await.two_factor_secret.is_none());
+    mail.assert_nothing_sent();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_code_works_once_across_settings_actions(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let user = User::factory().with_two_factor().create().await?;
+    let code = code(SECRET);
+
+    post_json(&app, &user, RECOVERY_CODES_URL, json!({ "code": code }))
+        .await
+        .assert_ok();
+    let regenerated = fresh(&user).await.two_factor_recovery_codes.expect("codes");
+
+    post_json(&app, &user, REVEAL, json!({ "code": code }))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(invalid_json("code", "error.two_factor_invalid"));
+    disable_with(&app, &user, "code", &code)
+        .await
+        .assert_invalid_messages(&[("code", "error.two_factor_invalid")]);
+    post_json(&app, &user, RECOVERY_CODES_URL, json!({ "code": code }))
+        .await
+        .assert_unprocessable();
+
+    let user = fresh(&user).await;
+    assert!(user.has_two_factor());
+    assert_eq!(
+        user.two_factor_recovery_codes,
+        Some(regenerated),
+        "the replay changed nothing"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_recovery_code_unlocks_a_settings_action_once(app: Application) -> laravel::Result<()> {
+    let user = User::factory().with_two_factor().create().await?;
+    let mail = mail::fake();
+
+    let listed = post_json(&app, &user, REVEAL, json!({ "recovery_code": RECOVERY_CODES[0] })).await;
+    listed.assert_ok();
+    assert_eq!(listed.json(), json!(RECOVERY_CODES[1..]), "the used code is gone");
+
+    post_json(&app, &user, REVEAL, json!({ "recovery_code": RECOVERY_CODES[0] }))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(invalid_json("recovery_code", "error.recovery_code_invalid"));
+    disable_with(&app, &user, "recovery_code", RECOVERY_CODES[0])
+        .await
+        .assert_invalid_messages(&[("recovery_code", "error.recovery_code_invalid")]);
+    assert!(fresh(&user).await.has_two_factor());
+
+    disable_with(&app, &user, "recovery_code", RECOVERY_CODES[1])
+        .await
+        .assert_session_missing("errors");
+    assert!(!fresh(&user).await.has_two_factor());
+    mail.assert_queued_times::<SecurityNotice>(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn viewing_and_regenerating_recovery_codes_need_the_second_factor(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let user = User::factory().with_two_factor().create().await?;
+    let mail = mail::fake();
+
+    post_json(&app, &user, REVEAL, json!({}))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(invalid_json("code", "error.two_factor_required"));
+    post_json(&app, &user, REVEAL, json!({ "code": wrong_code(SECRET) }))
+        .await
+        .assert_exact_json(invalid_json("code", "error.two_factor_invalid"));
+    post_json(&app, &user, RECOVERY_CODES_URL, json!({}))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(invalid_json("code", "error.two_factor_required"));
+    assert_eq!(
+        fresh(&user).await.two_factor_recovery_codes.as_deref(),
+        Some(&RECOVERY_CODES.map(String::from).to_vec())
+    );
+    mail.assert_nothing_sent();
+
+    let old_listing = app
+        .get(RECOVERY_CODES_URL)
+        .acting_as(&user)
+        .with_session(confirmed())
+        .header("accept", "application/json")
+        .await;
+    old_listing.assert_status(405);
+    assert!(
+        !old_listing.text().contains(RECOVERY_CODES[0]),
+        "the old GET no longer lists codes"
+    );
+
+    post_json(&app, &user, RECOVERY_CODES_URL, json!({ "code": code(SECRET) }))
+        .await
+        .assert_ok();
+
+    let queued = mail.queued::<SecurityNotice>();
+    assert_eq!(queued.len(), 1);
+    assert!(queued[0].has_to(&user.email));
+    assert_eq!(queued[0].subject(), "Kode pemulihan baru dibuat");
+    let text = queued[0].text().expect("the email has a text body");
+    assert!(text.contains("Kode pemulihan yang lama tidak berlaku lagi"), "{text}");
+    assert!(!text.contains(RECOVERY_CODES[0]), "{text}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn settings_actions_share_the_second_factor_throttle(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let user = User::factory().with_two_factor().create().await?;
+    let wrong = wrong_code(SECRET);
+
+    for _ in 0..5 {
+        disable_with(&app, &user, "code", &wrong)
+            .await
+            .assert_invalid_messages(&[("code", "error.two_factor_invalid")]);
+    }
+
+    post_json(&app, &user, REVEAL, json!({ "code": code(SECRET) }))
+        .await
+        .assert_exact_json(invalid_json("code", "error.too_many_attempts"));
+    post_json(&app, &user, REVEAL, json!({ "recovery_code": RECOVERY_CODES[0] }))
+        .await
+        .assert_exact_json(invalid_json("recovery_code", "error.too_many_attempts"));
+    assert!(fresh(&user).await.has_two_factor());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn login_guesses_count_against_settings_actions_too(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let user = User::factory().with_two_factor().create().await?;
+    let wrong = wrong_code(SECRET);
+
+    for octet in 1..=5 {
+        let ip = [10, 0, 0, octet];
+        let pending = app
+            .post("/login")
+            .with_ip(ip)
+            .form([("email", user.email.as_str()), ("password", PASSWORD)])
+            .await;
+        for _ in 0..4 {
+            app.post(CHALLENGE)
+                .with_ip(ip)
+                .with_cookies_from(&pending)
+                .from(CHALLENGE)
+                .form([("code", wrong.as_str())])
+                .await
+                .assert_invalid_messages(&[("code", "error.two_factor_invalid")]);
+        }
+    }
+
+    app.post(REVEAL)
+        .with_ip([10, 0, 0, 6])
+        .acting_as(&user)
+        .with_session(confirmed())
+        .json(json!({ "code": code(SECRET) }))
+        .await
+        .assert_exact_json(invalid_json("code", "error.too_many_attempts"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn five_wrong_codes_in_an_hour_tell_the_owner_once(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let user = User::factory().with_two_factor().create().await?;
+    let mail = mail::fake();
+    let wrong = wrong_code(SECRET);
+
+    for _ in 0..4 {
+        post_json(&app, &user, REVEAL, json!({ "code": wrong }))
+            .await
+            .assert_exact_json(invalid_json("code", "error.two_factor_invalid"));
+    }
+    mail.assert_nothing_sent();
+
+    let pending = start_login(&app, &user).await;
+    answer(&app, &pending, "code", &wrong)
+        .await
+        .assert_invalid_messages(&[("code", "error.two_factor_invalid")]);
+
+    let queued = mail.queued::<SecurityNotice>();
+    assert_eq!(queued.len(), 1, "login and settings failures count together");
+    assert!(queued[0].has_to(&user.email));
+    assert_eq!(queued[0].subject(), "Beberapa kode masuk yang salah dimasukkan");
+
+    app.travel(2.minutes());
+    for _ in 0..5 {
+        post_json(&app, &user, REVEAL, json!({ "code": wrong }))
+            .await
+            .assert_unprocessable();
+    }
+    mail.assert_queued_times::<SecurityNotice>(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn enabling_two_factor_tells_the_owner_how_many_passkeys_skip_it(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let mut user = User::factory().with_two_factor().create().await?;
+    update!(user {
+        two_factor_confirmed_at: None::<Timestamp>,
+        locale: Language::En,
+    })
+    .await?;
+    for name in ["Laptop", "Phone"] {
+        app::models::Passkey::factory()
+            .for_(app::models::Passkey::user, &user)
+            .state(move |passkey, _| passkey.name(name))
+            .create()
+            .await?;
+    }
+    let mail = mail::fake();
+
+    app.post("/settings/security/two-factor/confirm")
+        .acting_as(&user)
+        .with_session(confirmed())
+        .from("/settings/security")
+        .form([("code", code(SECRET))])
+        .await
+        .assert_redirect_back_without_errors();
+
+    let queued = mail.queued::<SecurityNotice>();
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].subject(), "Two-factor authentication was turned on");
+    let text = queued[0].text().expect("the email has a text body");
+    assert!(text.contains("Your account has 2 passkey(s)"), "{text}");
+
+    Ok(())
+}
+
+/// A setup confirmed in another tab after the security page loaded can't be "cancelled" without a
+/// code. This is refused by the check made before the transaction; the re-check under the row lock
+/// covers a confirmation landing between the two, which a sequential test can't produce.
+#[laravel::test]
+async fn a_setup_confirmed_elsewhere_cannot_be_cancelled_without_a_code(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let mut user = User::factory().with_two_factor().create().await?;
+    update!(user {
+        two_factor_confirmed_at: None::<Timestamp>
+    })
+    .await?;
+    let session = app
+        .post("/login")
+        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .await;
+    session.assert_authenticated_as(&user);
+
+    app.post("/settings/security/two-factor/confirm")
+        .with_cookies_from(&session)
+        .from("/settings/security")
+        .form([("code", code(SECRET))])
+        .await
+        .assert_redirect_back_without_errors();
+
+    app.delete(DISABLE)
+        .with_cookies_from(&session)
+        .from("/settings/security")
+        .await
+        .assert_invalid_messages(&[("code", "error.two_factor_required")]);
+    assert!(fresh(&user).await.has_two_factor());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn enabling_and_disabling_two_factor_are_throttled(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    for _ in 0..6 {
+        app.post(DISABLE)
+            .acting_as(&user)
+            .with_session(confirmed())
+            .from("/settings/security")
+            .await
+            .assert_redirect();
+    }
+    app.post(DISABLE)
+        .acting_as(&user)
+        .with_session(confirmed())
+        .from("/settings/security")
+        .await
+        .assert_too_many_requests();
+
+    for _ in 0..10 {
+        app.delete(DISABLE)
+            .acting_as(&user)
+            .with_session(confirmed())
+            .from("/settings/security")
+            .await
+            .assert_redirect();
+    }
+    app.delete(DISABLE)
+        .acting_as(&user)
+        .with_session(confirmed())
+        .from("/settings/security")
+        .await
+        .assert_too_many_requests();
+
+    Ok(())
+}
+
+const RESTORE_PENDING: &str = "error.two_factor_restore_pending";
+
+/// The attacker's flow: with the password and a session on an account without two-factor, change
+/// the email, then enrol their own authenticator, which a restore wouldn't remove. The enrolment
+/// is refused while the owner can still undo the email change.
+#[laravel::test]
+async fn two_factor_cannot_be_enabled_while_an_email_change_can_be_undone(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let session = app
+        .post("/login")
+        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .await;
+    session.assert_authenticated_as(&user);
+    let mail = mail::fake();
+
+    let changed = app
+        .patch("/settings/profile")
+        .with_cookies_from(&session)
+        .from("/settings/profile")
+        .form([
+            ("name", "Name"),
+            ("email", "attacker@example.test"),
+            ("current_password", PASSWORD),
+        ])
+        .await;
+    changed.assert_redirect_back_without_errors();
+
+    app.post("/settings/security/two-factor")
+        .with_cookies_from(&changed)
+        .from("/settings/security")
+        .await
+        .assert_invalid_messages(&[("two_factor", RESTORE_PENDING)]);
+    assert!(fresh(&user).await.two_factor_secret.is_none());
+    mail.assert_queued_times::<SecurityNotice>(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_pending_setup_cannot_be_confirmed_while_an_email_change_can_be_undone(
+    app: Application,
+) -> laravel::Result<()> {
+    app.freeze_time();
+    let mut user = User::factory().with_two_factor().create().await?;
+    update!(user {
+        two_factor_confirmed_at: None::<Timestamp>
+    })
+    .await?;
+    email_restores::issue(user.id, "previous@example.test").await?;
+
+    app.post("/settings/security/two-factor/confirm")
+        .acting_as(&user)
+        .with_session(confirmed())
+        .from("/settings/security")
+        .form([("code", code(SECRET))])
+        .await
+        .assert_invalid_messages(&[("code", RESTORE_PENDING)]);
+    assert!(!fresh(&user).await.has_two_factor());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn recovery_codes_cannot_be_regenerated_while_an_email_change_can_be_undone(
+    app: Application,
+) -> laravel::Result<()> {
+    app.freeze_time();
+    let user = User::factory().with_two_factor().create().await?;
+    email_restores::issue(user.id, "previous@example.test").await?;
+
+    post_json(&app, &user, RECOVERY_CODES_URL, json!({ "code": code(SECRET) }))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(invalid_json("code", RESTORE_PENDING));
+
+    let user = fresh(&user).await;
+    assert_eq!(
+        user.two_factor_recovery_codes.as_deref(),
+        Some(&RECOVERY_CODES.map(String::from).to_vec())
+    );
+    assert!(
+        user.two_factor_last_used_step.is_none(),
+        "the refused request didn't use the code"
+    );
+
+    Ok(())
 }

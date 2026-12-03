@@ -14,59 +14,150 @@ use crate::models::{Category, Language, Post, PostPolicy, PostStatus, Tag, User}
 #[laravel::input(fills = Post)]
 #[validate(authorize(PostPolicy::create))]
 pub struct StorePost {
-    #[validate(required, max_length(255))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.title",
+    )]
     pub title: String,
-    #[validate(required, max_length(255), lowercase, alpha_dash, ascii, unique(Post::slug))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        lowercase.message("validation.lowercase|attribute=:attribute"),
+        alpha_dash.message("validation.alpha_dash|attribute=:attribute"),
+        ascii.message("validation.ascii|attribute=:attribute"),
+        unique(Post::slug).message("validation.unique|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.slug",
+    )]
     pub slug: String,
-    #[validate(max_length(300))]
+    #[validate(
+        max_length(300).message("validation.max_length|attribute=:attribute|max=:max"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.excerpt",
+    )]
     pub excerpt: Option<String>,
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.language",
+    )]
     pub language: Language,
-    #[validate(required, exists(Category::id))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        exists(Category::id).message("validation.exists|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.category_id",
+    )]
     pub category_id: i64,
     #[fill(skip)]
     #[serde(default)]
-    #[validate(bail, max_items(20), distinct, each(exists(Tag::id)))]
+    #[validate(
+        bail,
+        max_items(20).message("validation.max_items|attribute=:attribute|max=:max"),
+        distinct.message("validation.distinct|attribute=:attribute"),
+        each(exists(Tag::id).message("validation.exists|attribute=:attribute"))
+            .label("attribute.tag")
+            .invalid("validation.invalid|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.tag_ids",
+    )]
     pub tag_ids: Vec<i64>,
-    #[validate(required, max_length(200000))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(200000).message("validation.max_length|attribute=:attribute|max=:max"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.body_html",
+    )]
     pub body_html: String,
     #[fill(skip)]
-    #[validate(image, mimes("image/jpeg", "image/png", "image/webp"), max_kilobytes(2048))]
+    #[validate(
+        image.message("validation.image|attribute=:attribute"),
+        mimes("image/jpeg", "image/png", "image/webp").message("validation.mimes|attribute=:attribute|values=:values"),
+        max_kilobytes(2048).message("validation.max_kilobytes|attribute=:attribute|max=:max"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.featured_image",
+    )]
     pub featured_image: Option<UploadedFile>,
     #[fill(skip)]
     #[serde(default)]
+    #[validate(invalid = "validation.invalid|attribute=attribute.remove_featured_image")]
     pub remove_featured_image: bool,
 }
 
 #[laravel::input(fills = Post)]
 #[validate(authorize(PostPolicy::update, route("post")))]
 pub struct UpdatePost {
-    #[validate(required, max_length(255))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.title",
+    )]
     pub title: String,
     #[validate(
-        required,
-        max_length(255),
-        lowercase,
-        alpha_dash,
-        ascii,
-        unique(Post::slug, ignore = route("post"))
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        lowercase.message("validation.lowercase|attribute=:attribute"),
+        alpha_dash.message("validation.alpha_dash|attribute=:attribute"),
+        ascii.message("validation.ascii|attribute=:attribute"),
+        unique(Post::slug, ignore = route("post")).message("validation.unique|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.slug",
     )]
     pub slug: String,
-    #[validate(max_length(300))]
+    #[validate(
+        max_length(300).message("validation.max_length|attribute=:attribute|max=:max"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.excerpt",
+    )]
     pub excerpt: Option<String>,
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.language",
+    )]
     pub language: Language,
-    #[validate(required, exists(Category::id))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        exists(Category::id).message("validation.exists|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.category_id",
+    )]
     pub category_id: i64,
     #[fill(skip)]
     #[serde(default)]
-    #[validate(bail, max_items(20), distinct, each(exists(Tag::id)))]
+    #[validate(
+        bail,
+        max_items(20).message("validation.max_items|attribute=:attribute|max=:max"),
+        distinct.message("validation.distinct|attribute=:attribute"),
+        each(exists(Tag::id).message("validation.exists|attribute=:attribute"))
+            .label("attribute.tag")
+            .invalid("validation.invalid|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.tag_ids",
+    )]
     pub tag_ids: Vec<i64>,
-    #[validate(required, max_length(200000))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(200000).message("validation.max_length|attribute=:attribute|max=:max"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.body_html",
+    )]
     pub body_html: String,
     #[fill(skip)]
-    #[validate(image, mimes("image/jpeg", "image/png", "image/webp"), max_kilobytes(2048))]
+    #[validate(
+        image.message("validation.image|attribute=:attribute"),
+        mimes("image/jpeg", "image/png", "image/webp").message("validation.mimes|attribute=:attribute|values=:values"),
+        max_kilobytes(2048).message("validation.max_kilobytes|attribute=:attribute|max=:max"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.featured_image",
+    )]
     pub featured_image: Option<UploadedFile>,
     #[fill(skip)]
     #[serde(default)]
+    #[validate(invalid = "validation.invalid|attribute=attribute.remove_featured_image")]
     pub remove_featured_image: bool,
 }
 

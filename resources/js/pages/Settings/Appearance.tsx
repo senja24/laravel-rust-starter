@@ -1,13 +1,13 @@
 import AppearanceTabs from '@/components/appearance-tabs';
 import Heading from '@/components/heading';
 import { useT } from '@/i18n';
-import SettingsShell from '@/layouts/settings/settings-shell';
+import { prepareSettingsLayout, settingsLayout } from '@/layouts/settings/settings-shell';
 
 export default function SettingsAppearance() {
     const t = useT();
 
     return (
-        <SettingsShell title={t('settings.appearance.title')}>
+        <>
             <div className="space-y-6">
                 <Heading
                     variant="small"
@@ -16,6 +16,9 @@ export default function SettingsAppearance() {
                 />
                 <AppearanceTabs />
             </div>
-        </SettingsShell>
+        </>
     );
 }
+
+SettingsAppearance.layout = settingsLayout('settings.appearance.title', '/settings/appearance');
+SettingsAppearance.prepare = prepareSettingsLayout;

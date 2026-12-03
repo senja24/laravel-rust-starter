@@ -8,24 +8,47 @@ use crate::models::{Category, CategoryPolicy, Post, User};
 #[laravel::input(fills = Category)]
 #[validate(authorize(CategoryPolicy::create))]
 pub struct StoreCategory {
-    #[validate(required, max_length(255), unique(Category::name))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        unique(Category::name).message("validation.unique|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.name",
+    )]
     pub name: String,
-    #[validate(required, max_length(255), lowercase, alpha_dash, ascii, unique(Category::slug))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        lowercase.message("validation.lowercase|attribute=:attribute"),
+        alpha_dash.message("validation.alpha_dash|attribute=:attribute"),
+        ascii.message("validation.ascii|attribute=:attribute"),
+        unique(Category::slug).message("validation.unique|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.slug",
+    )]
     pub slug: String,
 }
 
 #[laravel::input(fills = Category)]
 #[validate(authorize(CategoryPolicy::update, route("category")))]
 pub struct UpdateCategory {
-    #[validate(required, max_length(255), unique(Category::name, ignore = route("category")))]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        unique(Category::name, ignore = route("category")).message("validation.unique|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.name",
+    )]
     pub name: String,
     #[validate(
-        required,
-        max_length(255),
-        lowercase,
-        alpha_dash,
-        ascii,
-        unique(Category::slug, ignore = route("category"))
+        required.message("validation.required|attribute=:attribute"),
+        max_length(255).message("validation.max_length|attribute=:attribute|max=:max"),
+        lowercase.message("validation.lowercase|attribute=:attribute"),
+        alpha_dash.message("validation.alpha_dash|attribute=:attribute"),
+        ascii.message("validation.ascii|attribute=:attribute"),
+        unique(Category::slug, ignore = route("category")).message("validation.unique|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.slug",
     )]
     pub slug: String,
 }

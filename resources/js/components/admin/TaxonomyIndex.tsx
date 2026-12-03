@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useT, type TKey } from '@/i18n';
-import AdminLayout from '@/layouts/admin-layout';
 import { formatDate } from '@/lib/format';
 import { pageHeading } from '@/lib/focus';
 import type { Category, Paginator, TaxonomyFilters } from '@/types';
@@ -37,22 +36,23 @@ export type TaxonomyCopy = {
 
 type Props = {
     baseUrl: string;
+    /** The page prop holding `items`; with `filters`, the only props a table visit needs. */
+    prop: 'categories' | 'tags';
     items: Paginator<Category>;
     filters: TaxonomyFilters;
     copy: TaxonomyCopy;
     emptyIcon: LucideIcon;
 };
 
-export default function TaxonomyIndex({ baseUrl, items, filters, copy, emptyIcon }: Props) {
+export default function TaxonomyIndex({ baseUrl, prop, items, filters, copy, emptyIcon }: Props) {
     const t = useT();
     const { locale } = usePage().props;
-    const table = useTableFilters(baseUrl, filters);
+    const table = useTableFilters(baseUrl, filters, [prop, 'filters']);
     const [open, setOpen] = useState(false);
     // Kept after closing so the dialog does not flip to create mode while it animates out.
     const [editing, setEditing] = useState<Category | null>(null);
     const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
     const showCount = items.data.some((item) => item.posts_count !== undefined);
-    const breadcrumbs = [{ title: t(copy.nav), href: baseUrl }];
 
     const returnFocus = useRef<() => HTMLElement | null>(() => null);
     const headerAddButton = useRef<HTMLButtonElement>(null);
@@ -79,7 +79,7 @@ export default function TaxonomyIndex({ baseUrl, items, filters, copy, emptyIcon
     );
 
     return (
-        <AdminLayout title={t(copy.title)} breadcrumbs={breadcrumbs}>
+        <>
             <PageHeader
                 title={t(copy.title)}
                 description={t(copy.description)}
@@ -166,7 +166,7 @@ export default function TaxonomyIndex({ baseUrl, items, filters, copy, emptyIcon
                         </TableBody>
                     </DataTable>
                 )}
-                <DataFooter page={items} />
+                <DataFooter page={items} only={[prop, 'filters']} />
             </DataCard>
             <DeleteDialog target={deleting} onClose={() => setDeleting(null)} />
             <TaxonomyFormDialog
@@ -185,6 +185,6 @@ export default function TaxonomyIndex({ baseUrl, items, filters, copy, emptyIcon
                 title={t(editing ? copy.edit : copy.add)}
                 description={t(editing ? copy.editDescription : copy.addDescription)}
             />
-        </AdminLayout>
+        </>
     );
 }

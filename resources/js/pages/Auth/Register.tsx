@@ -8,7 +8,7 @@ import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useT } from '@/i18n';
-import AuthLayout from '@/layouts/auth-layout';
+import { authLayout } from '@/layouts/auth-layout';
 
 export default function AuthRegister() {
     const t = useT();
@@ -20,7 +20,7 @@ export default function AuthRegister() {
     }
 
     return (
-        <AuthLayout title={t('auth.register.title')} description={t('auth.register.subtitle')}>
+        <>
             <form onSubmit={submit} className="flex flex-col gap-6">
                 <div className="grid gap-6">
                     <FormField
@@ -91,6 +91,8 @@ export default function AuthRegister() {
                     {t('auth.register.has_account')} <TextLink href="/login">{t('auth.register.login_link')}</TextLink>
                 </div>
             </form>
-        </AuthLayout>
+        </>
     );
 }
+
+AuthRegister.layout = authLayout('auth.register.title', 'auth.register.subtitle');

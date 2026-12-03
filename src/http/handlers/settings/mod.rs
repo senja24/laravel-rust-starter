@@ -5,5 +5,6 @@ pub mod profile;
 pub mod security;
 pub mod two_factor_authentication;
 pub mod two_factor_confirmations;
+pub mod two_factor_recovery_code_reveals;
 pub mod two_factor_recovery_codes;
 pub mod two_factor_setup;

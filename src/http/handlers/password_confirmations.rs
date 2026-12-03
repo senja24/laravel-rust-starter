@@ -8,7 +8,11 @@ use crate::support::{now_seconds, safe_path};
 #[laravel::input]
 #[validate(authenticated)]
 pub struct ConfirmPassword {
-    #[validate(required, current_password.message("error.password_incorrect"))]
+    #[validate(
+        required.message("validation.required|attribute=attribute.password"),
+        current_password.message("error.password_incorrect"),
+        invalid = "validation.invalid|attribute=attribute.password",
+    )]
     password: Password,
 }
 

@@ -16,7 +16,4 @@ export const blog: Record<keyof typeof idBlog, string> = {
     'blog.by': 'By',
     'blog.tags': 'Tags',
     'blog.back': 'Back to blog',
-    'blog.pagination.label': 'Pagination',
-    'blog.pagination.prev': 'Previous',
-    'blog.pagination.next': 'Next',
 };

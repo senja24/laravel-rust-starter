@@ -27,4 +27,8 @@ export const common: Record<keyof typeof idCommon, string> = {
     'footer.copyright': 'All rights reserved.',
     'footer.built_by': 'Built by',
     'footer.built_by_name': 'Jajan Digital',
+    'blog.pagination.label': 'Pagination',
+    'blog.pagination.prev': 'Previous',
+    'blog.pagination.next': 'Next',
+    'nav.settings': 'Settings',
 };

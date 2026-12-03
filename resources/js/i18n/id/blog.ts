@@ -14,7 +14,4 @@ export const blog = {
     'blog.by': 'Oleh',
     'blog.tags': 'Tag',
     'blog.back': 'Kembali ke blog',
-    'blog.pagination.label': 'Navigasi halaman',
-    'blog.pagination.prev': 'Sebelumnya',
-    'blog.pagination.next': 'Berikutnya',
 } as const;

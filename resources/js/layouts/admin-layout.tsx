@@ -1,34 +1,52 @@
+import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
-import { useT } from '@/i18n';
+import { useT, type TKey } from '@/i18n';
 import AppLayout from '@/layouts/app-layout';
+import type { LayoutBreadcrumb, PageLayout } from '@/layouts/page-layout';
 import { cn } from '@/lib/utils';
-import type { BreadcrumbItem } from '@/types';
 
+/** The content frame inside the sidebar shell; the page title lives here so it follows each page's props. */
 export default function AdminLayout({
     title,
-    breadcrumbs = [],
     width = 'default',
     children,
 }: {
-    title: string;
-    breadcrumbs?: BreadcrumbItem[];
+    title: TKey;
     width?: 'default' | 'narrow';
     children: ReactNode;
 }) {
     const t = useT();
-    const trail = [{ title: t('admin.nav.dashboard'), href: '/admin' }, ...breadcrumbs];
 
     return (
-        <AppLayout title={title} breadcrumbs={trail}>
-            <div
-                className={cn(
-                    'mx-auto flex w-full flex-1 flex-col gap-6',
-                    width === 'narrow' ? 'max-w-2xl' : 'max-w-7xl',
-                )}
-            >
-                {children}
+        <>
+            <Head title={t(title)} />
+            <div className="flex h-full flex-1 flex-col rounded-xl p-4 md:p-6">
+                <div
+                    className={cn(
+                        'mx-auto flex w-full flex-1 flex-col gap-6',
+                        width === 'narrow' ? 'max-w-2xl' : 'max-w-7xl',
+                    )}
+                >
+                    {children}
+                </div>
             </div>
-        </AppLayout>
+        </>
     );
+}
+
+/** The `layout` for an admin page: sidebar shell (persistent, adds the dashboard as the first crumb) plus content frame. */
+export function adminLayout({
+    title,
+    breadcrumbs = [],
+    width,
+}: {
+    title: TKey;
+    breadcrumbs?: LayoutBreadcrumb[];
+    width?: 'default' | 'narrow';
+}): PageLayout {
+    return [
+        [AppLayout, { breadcrumbs }],
+        [AdminLayout, { title, width }],
+    ];
 }

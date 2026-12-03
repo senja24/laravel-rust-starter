@@ -7,20 +7,29 @@ use laravel::routing::{Action, resource};
 use crate::http::handlers::admin::{categories, dashboard, posts, tags, users};
 use crate::http::handlers::settings::{
     passkey_options, passkeys, password, profile, security, two_factor_authentication, two_factor_confirmations,
-    two_factor_recovery_codes, two_factor_setup,
+    two_factor_recovery_code_reveals, two_factor_recovery_codes, two_factor_setup,
 };
 use crate::http::handlers::{
-    blog, locales, passkey_login_options, passkey_logins, password_confirmations, password_reset_links,
+    blog, email_restores, locales, passkey_login_options, passkey_logins, password_confirmations, password_reset_links,
     password_resets, registrations, sessions, two_factor_challenges, welcome,
 };
 use crate::http::middleware::ensure_admin_area::ensure_admin_area;
+use crate::http::middleware::lazy_session::lazy_session;
 use crate::http::middleware::password_confirmed::password_confirmed;
 
 pub fn routes(route: &mut Router) {
-    route.get("/", welcome::show);
-    route.get("/blog", blog::index);
-    route.get("/blog/{post:slug}", blog::show);
+    route.middleware(lazy_session).group(|route| {
+        route.get("/", welcome::show);
+        route.get("/blog", blog::index);
+        route.get("/blog/{post:slug}", blog::show);
+    });
     route.post("/locale", locales::store);
+    route
+        .get("/email-restore/{token}", email_restores::show)
+        .middleware(Throttle::per_minute(30).bucket("email-restore-page"));
+    route
+        .post("/email-restore/{token}", email_restores::store)
+        .middleware(Throttle::per_minute(6).bucket("email-restore"));
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", sessions::create);
@@ -79,13 +88,17 @@ pub fn routes(route: &mut Router) {
                 .prefix("/security/two-factor")
                 .middleware(password_confirmed)
                 .group(|route| {
-                    route.post("/", two_factor_authentication::store);
-                    route.delete("/", two_factor_authentication::destroy);
+                    route
+                        .post("/", two_factor_authentication::store)
+                        .middleware(Throttle::per_minute(6).bucket("2fa-setup"));
+                    route
+                        .delete("/", two_factor_authentication::destroy)
+                        .middleware(Throttle::per_minute(10).bucket("2fa-disable"));
                     route.get("/setup", two_factor_setup::show);
                     route
                         .post("/confirm", two_factor_confirmations::store)
                         .middleware(Throttle::per_minute(5).bucket("2fa-confirm"));
-                    route.get("/recovery-codes", two_factor_recovery_codes::show);
+                    route.post("/recovery-codes/reveal", two_factor_recovery_code_reveals::store);
                     route.post("/recovery-codes", two_factor_recovery_codes::store);
                 });
             route

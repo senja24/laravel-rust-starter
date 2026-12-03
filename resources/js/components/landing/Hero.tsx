@@ -54,7 +54,7 @@ export default function Hero() {
                     </h1>
                     <p className="mb-6 text-[#706f6c] dark:text-[#A1A09A]">{t('landing.hero.subtitle')}</p>
                     <Button asChild className="h-auto w-fit rounded-sm px-5 py-1.5">
-                        <Link href="/blog">
+                        <Link href="/blog" prefetch>
                             {t('landing.hero.cta')}
                             <ArrowRight aria-hidden="true" />
                         </Link>

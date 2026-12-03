@@ -31,7 +31,7 @@ export default function TextLink(props: Props) {
     const { external: _external, className: _className, children, ...linkProps } = props;
 
     return (
-        <Link {...linkProps} className={classes}>
+        <Link prefetch {...linkProps} className={classes}>
             {children}
         </Link>
     );

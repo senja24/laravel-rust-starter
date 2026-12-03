@@ -41,24 +41,33 @@ pub async fn index(Query(filters): Query<BlogFilters>) -> laravel::Result<Page> 
         .appends(&filters)
         .map(|post| PostSummary::from_post(&post));
 
-    let categories: Vec<Taxonomy> = Category::query()
-        .order_by(Category::name)
-        .get()
-        .await?
-        .into_iter()
-        .map(Taxonomy::from)
-        .collect();
-    let tags: Vec<Taxonomy> = Tag::query()
-        .order_by(Tag::name)
-        .get()
-        .await?
-        .into_iter()
-        .map(Taxonomy::from)
-        .collect();
+    // Lazy: the filter dropdowns only change on a full visit, so partial reloads skip these queries.
+    let categories = inertia::lazy(async || {
+        Ok::<_, laravel::Error>(
+            Category::query()
+                .order_by(Category::name)
+                .get()
+                .await?
+                .into_iter()
+                .map(Taxonomy::from)
+                .collect::<Vec<_>>(),
+        )
+    });
+    let tags = inertia::lazy(async || {
+        Ok::<_, laravel::Error>(
+            Tag::query()
+                .order_by(Tag::name)
+                .get()
+                .await?
+                .into_iter()
+                .map(Taxonomy::from)
+                .collect::<Vec<_>>(),
+        )
+    });
 
     Ok(inertia::render(
         "Blog/Index",
-        props! { posts, categories, tags, filters },
+        props! { posts, categories => categories, tags => tags, filters },
     ))
 }
 

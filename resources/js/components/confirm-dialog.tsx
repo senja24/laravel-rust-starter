@@ -23,6 +23,10 @@ type Props = {
     confirmLabel: string;
     cancelLabel: string;
     confirmIcon?: LucideIcon;
+    /** `destructive` unless the action only confirms, such as revealing secrets. */
+    confirmVariant?: ComponentProps<typeof Button>['variant'];
+    /** Blocks submitting while `children` hold an incomplete answer, such as a partial code. */
+    confirmDisabled?: boolean;
     processing: boolean;
     onConfirm: () => void;
     confirmTestId?: string;
@@ -41,6 +45,8 @@ export default function ConfirmDialog({
     confirmLabel,
     cancelLabel,
     confirmIcon: ConfirmIcon = Trash2,
+    confirmVariant = 'destructive',
+    confirmDisabled = false,
     processing,
     onConfirm,
     confirmTestId,
@@ -50,7 +56,7 @@ export default function ConfirmDialog({
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
-        if (!processing) {
+        if (!processing && !confirmDisabled) {
             onConfirm();
         }
     }
@@ -74,7 +80,12 @@ export default function ConfirmDialog({
                                 {cancelLabel}
                             </Button>
                         </DialogClose>
-                        <Button type="submit" variant="destructive" disabled={processing} data-test={confirmTestId}>
+                        <Button
+                            type="submit"
+                            variant={confirmVariant}
+                            disabled={processing || confirmDisabled}
+                            data-test={confirmTestId}
+                        >
                             {processing ? <Spinner /> : <ConfirmIcon aria-hidden="true" />}
                             {confirmLabel}
                         </Button>

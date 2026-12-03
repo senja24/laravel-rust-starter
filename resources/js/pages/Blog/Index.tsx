@@ -8,6 +8,7 @@ import Pagination from '@/components/Pagination';
 import TagBadge from '@/components/tag-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import '@/i18n/namespaces/blog';
 import { useT } from '@/i18n';
 import PublicLayout from '@/layouts/public-layout';
 import { formatDate } from '@/lib/format';
@@ -30,11 +31,11 @@ export default function BlogIndex({ posts, categories, tags, filters }: BlogInde
             }
         }
 
-        router.get('/blog', query, { preserveState: true, preserveScroll: true });
+        router.get('/blog', query, { only: ['posts', 'filters'], preserveState: true, preserveScroll: true });
     }
 
     return (
-        <PublicLayout>
+        <>
             <Head title={t('blog.index.title')} />
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-12 lg:px-8">
                 <Heading variant="large" title={t('blog.index.title')} description={t('blog.index.subtitle')} />
@@ -81,7 +82,7 @@ export default function BlogIndex({ posts, categories, tags, filters }: BlogInde
                     </Field>
                     {hasFilters && (
                         <Button variant="ghost" asChild>
-                            <Link href="/blog" preserveScroll>
+                            <Link href="/blog" prefetch preserveScroll only={['posts', 'filters']}>
                                 <X aria-hidden="true" />
                                 {t('blog.filter.reset')}
                             </Link>
@@ -110,6 +111,8 @@ export default function BlogIndex({ posts, categories, tags, filters }: BlogInde
                                         <CardDescription>
                                             <Link
                                                 href={`/blog?category=${encodeURIComponent(post.category.slug)}`}
+                                                prefetch
+                                                only={['posts', 'filters']}
                                                 className="hover:text-foreground"
                                             >
                                                 {post.category.name}
@@ -119,6 +122,7 @@ export default function BlogIndex({ posts, categories, tags, filters }: BlogInde
                                             <h2>
                                                 <Link
                                                     href={`/blog/${encodeURIComponent(post.slug)}`}
+                                                    prefetch
                                                     className="hover:underline"
                                                 >
                                                     {post.title}
@@ -156,8 +160,10 @@ export default function BlogIndex({ posts, categories, tags, filters }: BlogInde
                     </ul>
                 )}
 
-                <Pagination links={posts.links} />
+                <Pagination links={posts.links} only={['posts', 'filters']} />
             </div>
-        </PublicLayout>
+        </>
     );
 }
+
+BlogIndex.layout = PublicLayout;

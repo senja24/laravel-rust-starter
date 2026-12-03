@@ -7,7 +7,7 @@ import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useT } from '@/i18n';
-import AuthLayout from '@/layouts/auth-layout';
+import { authLayout } from '@/layouts/auth-layout';
 
 export default function AuthConfirmPassword() {
     const t = useT();
@@ -19,7 +19,7 @@ export default function AuthConfirmPassword() {
     }
 
     return (
-        <AuthLayout title={t('auth.confirm.title')} description={t('auth.confirm.subtitle')}>
+        <>
             <form onSubmit={submit} className="flex flex-col gap-6">
                 <FormField
                     as={PasswordInput}
@@ -39,6 +39,8 @@ export default function AuthConfirmPassword() {
                     {t('auth.confirm.submit')}
                 </Button>
             </form>
-        </AuthLayout>
+        </>
     );
 }
+
+AuthConfirmPassword.layout = authLayout('auth.confirm.title', 'auth.confirm.subtitle');

@@ -16,7 +16,7 @@ import StatusBadge from '@/components/admin/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useT, type TKey } from '@/i18n';
-import AdminLayout from '@/layouts/admin-layout';
+import { adminLayout } from '@/layouts/admin-layout';
 import { formatDate } from '@/lib/format';
 import type { AdminDashboardProps } from '@/types';
 
@@ -29,6 +29,7 @@ function StatCard({ stat }: { stat: Stat }) {
     return (
         <Link
             href={stat.href}
+            prefetch
             className="group/stat rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
             <Card className="h-full transition-colors group-hover/stat:bg-muted/40">
@@ -133,7 +134,7 @@ export default function AdminDashboard({ stats, recent_posts }: AdminDashboardPr
     ];
 
     return (
-        <AdminLayout title={t('admin.dashboard.title')}>
+        <>
             <PageHeader
                 title={t('admin.dashboard.title')}
                 description={t('admin.dashboard.welcome').replace('{name}', () => user?.name ?? '')}
@@ -152,7 +153,7 @@ export default function AdminDashboard({ stats, recent_posts }: AdminDashboardPr
                         <CardDescription>{t('admin.dashboard.recent.description')}</CardDescription>
                         <CardAction>
                             <Button asChild variant="ghost" size="sm">
-                                <Link href="/admin/posts">
+                                <Link href="/admin/posts" prefetch>
                                     {t('admin.dashboard.recent.view_all')}
                                     <ArrowRightIcon aria-hidden="true" />
                                 </Link>
@@ -172,6 +173,7 @@ export default function AdminDashboard({ stats, recent_posts }: AdminDashboardPr
                                             {post.can.update ? (
                                                 <Link
                                                     href={`/admin/posts/${post.id}/edit`}
+                                                    prefetch
                                                     className="truncate rounded-sm font-medium hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                                                 >
                                                     {post.title}
@@ -204,7 +206,7 @@ export default function AdminDashboard({ stats, recent_posts }: AdminDashboardPr
                             .filter((action) => action.show)
                             .map((action) => (
                                 <Button key={action.href} asChild variant="outline" className="h-9 justify-start">
-                                    <Link href={action.href}>
+                                    <Link href={action.href} prefetch>
                                         <action.icon aria-hidden="true" />
                                         {action.label}
                                     </Link>
@@ -213,6 +215,8 @@ export default function AdminDashboard({ stats, recent_posts }: AdminDashboardPr
                     </CardContent>
                 </Card>
             </div>
-        </AdminLayout>
+        </>
     );
 }
+
+AdminDashboard.layout = adminLayout({ title: 'admin.dashboard.title' });

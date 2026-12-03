@@ -2,13 +2,17 @@ use std::fmt;
 use std::future::IntoFuture;
 use std::sync::{Arc, Mutex};
 
-use app::models::{Passkey, User};
-use app::support::passkeys::{encode_id, intended_path};
+use app::mail::{SecurityEvent, SecurityNotice};
+use app::models::{Language, Passkey, TWO_FACTOR_TEST_RECOVERY_CODES, TWO_FACTOR_TEST_SECRET, User};
+use app::support::passkeys::{NAME_CHARACTERS, NAME_INVALID, clean_name, encode_id, intended_path};
+use app::support::two_factor;
 use laravel::db::{self, col, values};
-use laravel::model::create;
+use laravel::mail;
+use laravel::model::{create, update};
 use laravel::str::{self, Uuid};
 use laravel::testing::prelude::*;
 use laravel::testing::{TestRequest, TestResponse};
+use laravel::time::Timestamp;
 use tracing::field::{Field, Visit};
 use tracing::instrument::WithSubscriber;
 use tracing::span::{Attributes, Id, Record};
@@ -577,4 +581,449 @@ fn only_same_origin_paths_are_intended_redirects() {
     assert_eq!(intended_path("http://localhost:8000.evil.test/admin", origin), None);
     assert_eq!(intended_path("http://localhost:8000//evil.test", origin), None);
     assert_eq!(intended_path("/admin/posts", origin), None);
+}
+
+fn code_at(user: &User, offset_seconds: i64) -> String {
+    two_factor::totp(TWO_FACTOR_TEST_SECRET, &user.email)
+        .expect("a valid TOTP")
+        .generate((now_seconds() + offset_seconds) as u64)
+        .to_string()
+}
+
+/// A six-digit code that matches none of the steps inside the skew window.
+fn wrong_code(user: &User) -> String {
+    let valid: Vec<String> = [-30, 0, 30].into_iter().map(|offset| code_at(user, offset)).collect();
+
+    ["000000", "111111", "222222", "333333"]
+        .into_iter()
+        .find(|candidate| !valid.iter().any(|code| code == candidate))
+        .expect("one candidate is not a valid code")
+        .to_owned()
+}
+
+async fn options_with(app: &Application, user: &User, body: serde_json::Value) -> TestResponse {
+    app.post(OPTIONS)
+        .acting_as(user)
+        .with_session(confirmed())
+        .json(body)
+        .await
+}
+
+fn field_failure(field: &str, key: &str) -> serde_json::Value {
+    json!({ "message": key, "errors": { field: [key] } })
+}
+
+fn name_failure() -> serde_json::Value {
+    field_failure("name", "error.passkey_name")
+}
+
+#[laravel::test]
+async fn with_two_factor_registration_options_need_a_valid_code(app: Application) -> laravel::Result<()> {
+    let user = User::factory().with_two_factor().create().await?;
+
+    options_with(&app, &user, json!({}))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(field_failure("code", "error.two_factor_required"))
+        .assert_session_missing("passkey.register");
+    options_with(&app, &user, json!({ "code": wrong_code(&user) }))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(field_failure("code", "error.two_factor_invalid"))
+        .assert_session_missing("passkey.register");
+    options_with(&app, &user, json!({ "recovery_code": "wrong-guess" }))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(field_failure("recovery_code", "error.recovery_code_invalid"))
+        .assert_session_missing("passkey.register");
+
+    options_with(&app, &user, json!({ "code": code_at(&user, 0) }))
+        .await
+        .assert_ok()
+        .assert_session_present("passkey.register");
+    app.assert_database_count("passkeys", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_code_used_for_passkey_options_cannot_be_replayed(app: Application) -> laravel::Result<()> {
+    let user = User::factory().with_two_factor().create().await?;
+    let code = code_at(&user, 0);
+
+    options_with(&app, &user, json!({ "code": code })).await.assert_ok();
+    options_with(&app, &user, json!({ "code": code }))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(field_failure("code", "error.two_factor_invalid"))
+        .assert_session_missing("passkey.register");
+
+    app.travel(30.seconds());
+    options_with(&app, &user, json!({ "code": code_at(&user, 0) }))
+        .await
+        .assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_recovery_code_starts_a_passkey_registration_once(app: Application) -> laravel::Result<()> {
+    let user = User::factory().with_two_factor().create().await?;
+    let recovery_code = TWO_FACTOR_TEST_RECOVERY_CODES[0];
+
+    options_with(&app, &user, json!({ "recovery_code": recovery_code }))
+        .await
+        .assert_ok()
+        .assert_session_present("passkey.register");
+
+    let remaining = User::find_or_fail(user.id)
+        .await?
+        .two_factor_recovery_codes
+        .expect("codes remain");
+    assert_eq!(remaining.len(), TWO_FACTOR_TEST_RECOVERY_CODES.len() - 1);
+    assert!(!remaining.iter().any(|code| code == recovery_code));
+
+    options_with(&app, &user, json!({ "recovery_code": recovery_code }))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(field_failure("recovery_code", "error.recovery_code_invalid"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn second_factor_guesses_for_passkey_options_are_throttled(app: Application) -> laravel::Result<()> {
+    let user = User::factory().with_two_factor().create().await?;
+
+    for _ in 0..5 {
+        options_with(&app, &user, json!({ "code": wrong_code(&user) }))
+            .await
+            .assert_exact_json(field_failure("code", "error.two_factor_invalid"));
+    }
+
+    options_with(&app, &user, json!({ "code": code_at(&user, 0) }))
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(field_failure("code", "error.too_many_attempts"))
+        .assert_session_missing("passkey.register");
+
+    Ok(())
+}
+
+/// A name error is only reached once the second factor check passes, so it proves the marker held.
+#[laravel::test]
+async fn finishing_needs_the_second_factor_proven_for_that_challenge(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().with_two_factor().create().await?;
+    update!(user {
+        two_factor_confirmed_at: None::<Timestamp>
+    })
+    .await?;
+    let mail = mail::fake();
+
+    let unverified = registration_options(&app, &user).await;
+    update!(user {
+        two_factor_confirmed_at: laravel::now()
+    })
+    .await?;
+
+    let (response, logs) = Logs::capture(
+        app.post(STORE)
+            .acting_as(&user)
+            .with_cookies_from(&unverified)
+            .with_session(confirmed())
+            .json(json!({ "name": "", "credential": attestation() })),
+    )
+    .await;
+    response
+        .assert_unprocessable()
+        .assert_exact_json(failure("error.passkey_two_factor"))
+        .assert_session_missing("passkey.register");
+    assert!(
+        logs.iter()
+            .any(|message| message == "Passkey registration without a verified second factor"),
+        "{logs:?}"
+    );
+
+    let verified = options_with(&app, &user, json!({ "code": code_at(&user, 0) })).await;
+    verified.assert_ok();
+    store_after(
+        &app,
+        &user,
+        &verified,
+        json!({ "name": "", "credential": attestation() }),
+    )
+    .await
+    .assert_unprocessable()
+    .assert_exact_json(name_failure());
+
+    store_after(
+        &app,
+        &user,
+        &verified,
+        json!({ "name": "", "credential": attestation() }),
+    )
+    .await
+    .assert_unprocessable()
+    .assert_exact_json(failure("error.passkey_failed"));
+
+    app.assert_database_count("passkeys", 0).await;
+    mail.assert_nothing_sent();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn without_two_factor_registration_needs_no_code(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    let options = registration_options(&app, &user).await;
+    store_after(
+        &app,
+        &user,
+        &options,
+        json!({ "name": "", "credential": attestation() }),
+    )
+    .await
+    .assert_unprocessable()
+    .assert_exact_json(name_failure());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn removing_a_passkey_emails_the_owner_in_their_language(app: Application) -> laravel::Result<()> {
+    let mut owner = User::factory().create().await?;
+    update!(owner { locale: Language::En }).await?;
+    let other = User::factory().create().await?;
+    let english = passkey_for(&owner, "AQID").await;
+    let indonesian = Passkey::factory()
+        .for_(Passkey::user, &owner)
+        .state(|passkey, _| passkey.name("Ponsel kerja").credential_id("BAUG"))
+        .create()
+        .await?;
+    let mail = mail::fake();
+
+    app.delete(format!("{STORE}/{}", english.id))
+        .acting_as(&other)
+        .with_session(confirmed())
+        .await
+        .assert_not_found();
+    mail.assert_nothing_sent();
+
+    // The owner's stored language decides, not the cookie of whoever sends the request.
+    app.delete(format!("{STORE}/{}", english.id))
+        .acting_as(&owner)
+        .with_session(confirmed())
+        .cookie("locale", "id")
+        .await
+        .assert_redirect();
+    update!(owner { locale: Language::Id }).await?;
+    app.delete(format!("{STORE}/{}", indonesian.id))
+        .acting_as(&owner)
+        .with_session(confirmed())
+        .cookie("locale", "en")
+        .await
+        .assert_redirect();
+
+    let queued = mail.queued::<SecurityNotice>();
+    assert_eq!(queued.len(), 2);
+    assert!(
+        queued
+            .iter()
+            .all(|email| email.has_to(&owner.email) && !email.has_to(&other.email))
+    );
+
+    let en = &queued[0];
+    let en_text = en.text().expect("the email has a text body");
+    assert_eq!(en.subject(), "A passkey was removed from your account");
+    assert!(en_text.contains("Laptop"), "{en_text}");
+    assert!(en_text.contains("UTC"), "{en_text}");
+    assert!(en_text.contains("remove any passkey you don't recognize"), "{en_text}");
+    assert!(en_text.contains("/settings/security"), "{en_text}");
+
+    let id = &queued[1];
+    let id_text = id.text().expect("the email has a text body");
+    assert_eq!(id.subject(), "Kunci sandi dihapus dari akun Anda");
+    assert!(id_text.contains("Ponsel kerja"), "{id_text}");
+    assert!(id_text.contains("hapus kunci sandi yang tidak Anda kenal"), "{id_text}");
+    assert!(id_text.contains("/settings/security"), "{id_text}");
+    assert!(!id_text.contains("All rights reserved"), "{id_text}");
+
+    Ok(())
+}
+
+/// No test can produce a real attestation, so the email the finish step queues is checked here.
+#[laravel::test]
+async fn the_passkey_added_email_names_the_passkey_in_either_language(_app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let mail = mail::fake();
+
+    for language in [Language::En, Language::Id] {
+        mail::to(&user)
+            .queue(SecurityNotice::new(
+                SecurityEvent::PasskeyAdded("<b>Laptop</b>".to_owned()),
+                language,
+            ))
+            .await?;
+    }
+
+    let queued = mail.queued::<SecurityNotice>();
+    let (en, id) = (&queued[0], &queued[1]);
+
+    assert_eq!(en.subject(), "A passkey was added to your account");
+    assert!(en.text().is_some_and(|text| text.contains("A passkey was added")));
+    assert_eq!(id.subject(), "Kunci sandi baru ditambahkan ke akun Anda");
+    assert!(
+        id.text()
+            .is_some_and(|text| text.contains("Kunci sandi (passkey) baru bernama"))
+    );
+
+    let html = en.html().expect("the email has an HTML body");
+    assert!(
+        html.contains("&lt;b&gt;Laptop&lt;&#x2f;b&gt;") || html.contains("&lt;b&gt;Laptop&lt;/b&gt;"),
+        "{html}"
+    );
+    assert!(html.contains("/settings/security"), "{html}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_full_account_refuses_before_using_up_a_recovery_code(app: Application) -> laravel::Result<()> {
+    let user = User::factory().with_two_factor().create().await?;
+    for index in 0..10 {
+        passkey_for(&user, &format!("cred{index}")).await;
+    }
+
+    options_with(
+        &app,
+        &user,
+        json!({ "recovery_code": TWO_FACTOR_TEST_RECOVERY_CODES[0] }),
+    )
+    .await
+    .assert_unprocessable()
+    .assert_exact_json(failure("error.passkey_limit"));
+
+    let remaining = User::find_or_fail(user.id)
+        .await?
+        .two_factor_recovery_codes
+        .expect("codes remain");
+    assert_eq!(remaining.len(), TWO_FACTOR_TEST_RECOVERY_CODES.len());
+
+    Ok(())
+}
+
+/// The password change keeps this session, so only the stored fingerprint can refuse the finish.
+#[laravel::test]
+async fn finishing_after_a_password_change_is_refused(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let login = app
+        .post("/login")
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await;
+    login.assert_authenticated_as(&user);
+    let options = app.post(OPTIONS).with_cookies_from(&login).json(json!({})).await;
+    options.assert_ok().assert_session_present("passkey.register");
+
+    let changed = app
+        .put("/settings/password")
+        .with_cookies_from(&options)
+        .from("/settings/security")
+        .form([
+            ("current_password", "password"),
+            ("password", "a-brand-new-password"),
+            ("password_confirmation", "a-brand-new-password"),
+        ])
+        .await;
+    changed.assert_redirect_to("/settings/security");
+
+    let (response, logs) = Logs::capture(
+        app.post(STORE)
+            .with_cookies_from(&changed)
+            .json(json!({ "name": "", "credential": attestation() })),
+    )
+    .await;
+    response
+        .assert_unprocessable()
+        .assert_exact_json(failure("error.passkey_failed"));
+    assert!(
+        logs.iter()
+            .any(|message| message == "Passkey registration after a password change"),
+        "{logs:?}"
+    );
+
+    Ok(())
+}
+
+/// Losing the cache entry stands in for an overlapping request that finished first.
+#[laravel::test]
+async fn a_challenge_whose_nonce_was_used_is_refused(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let options = registration_options(&app, &user).await;
+    laravel::cache::flush().await?;
+
+    let (response, logs) = Logs::capture(
+        app.post(STORE)
+            .acting_as(&user)
+            .with_cookies_from(&options)
+            .with_session(confirmed())
+            .json(json!({ "name": "", "credential": attestation() })),
+    )
+    .await;
+    response
+        .assert_unprocessable()
+        .assert_exact_json(failure("error.passkey_failed"))
+        .assert_session_missing("passkey.register");
+    assert!(
+        logs.iter()
+            .any(|message| message == "Passkey registration challenge already used"),
+        "{logs:?}"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_passkey_name_must_be_plain_text(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    for name in ["<script>", "Laptop; drop", "\u{202E}\u{202E}"] {
+        let options = registration_options(&app, &user).await;
+        let key = if name.starts_with('\u{202E}') {
+            NAME_INVALID
+        } else {
+            NAME_CHARACTERS
+        };
+
+        store_after(
+            &app,
+            &user,
+            &options,
+            json!({ "name": name, "credential": attestation() }),
+        )
+        .await
+        .assert_unprocessable()
+        .assert_exact_json(field_failure("name", key));
+    }
+
+    Ok(())
+}
+
+#[test]
+fn passkey_names_lose_hidden_characters() {
+    assert_eq!(clean_name("  Chrome - Mac ").as_deref(), Ok("Chrome - Mac"));
+    assert_eq!(
+        clean_name("Laptop kantor, iPhone").as_deref(),
+        Ok("Laptop kantor, iPhone")
+    );
+    assert_eq!(
+        clean_name("Agus\u{2019}s iPhone").as_deref(),
+        Ok("Agus\u{2019}s iPhone")
+    );
+    assert_eq!(clean_name("Ponsel\u{202E}lacol\u{200B}").as_deref(), Ok("Ponsellacol"));
+    assert_eq!(clean_name("Tab\tlet\n").as_deref(), Ok("Tablet"));
+    assert_eq!(clean_name("\u{2066}\u{2069}"), Err(NAME_INVALID));
+    assert_eq!(clean_name("<b>"), Err(NAME_CHARACTERS));
+    assert_eq!(clean_name(&"é".repeat(101)), Err(NAME_INVALID));
+    assert_eq!(clean_name(&"é".repeat(100)).map(|name| name.chars().count()), Ok(100));
 }

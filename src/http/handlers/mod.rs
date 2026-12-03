@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod blog;
+pub mod email_restores;
 pub mod locales;
 pub mod passkey_login_options;
 pub mod passkey_logins;

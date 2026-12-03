@@ -813,3 +813,21 @@ async fn a_failed_old_image_delete_does_not_fail_the_save_or_delete(app: Applica
 
     Ok(())
 }
+
+#[laravel::test]
+async fn partial_reloads_of_the_blog_skip_the_filter_options(app: Application) -> laravel::Result<()> {
+    Category::factory().create().await?;
+    create!(Tag::factory() { name: "Rust", slug: "rust" }).await?;
+
+    let page = app.get("/blog").await.assert_inertia();
+    page.has_count("categories", 1).has_count("tags", 1);
+
+    page.reload_only(&["posts", "filters"])
+        .await
+        .has("posts")
+        .has("filters")
+        .missing("categories")
+        .missing("tags");
+
+    Ok(())
+}

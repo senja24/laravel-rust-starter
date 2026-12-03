@@ -1,13 +1,13 @@
-import { useForm } from '@inertiajs/react';
+import { setLayoutProps, useForm } from '@inertiajs/react';
 import { ShieldCheck } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 import FormField from '@/components/form-field';
 import OtpField from '@/components/otp-field';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useT } from '@/i18n';
-import AuthLayout from '@/layouts/auth-layout';
+import { authLayout } from '@/layouts/auth-layout';
 
 export default function AuthTwoFactorChallenge() {
     const t = useT();
@@ -21,6 +21,15 @@ export default function AuthTwoFactorChallenge() {
         form.post('/two-factor-challenge', { onError: () => form.reset('code', 'recovery_code') });
     }
 
+    // The heading belongs to the persistent auth layout, so the recovery mode hands it over as layout props.
+    useEffect(() => {
+        setLayoutProps(
+            useRecovery
+                ? { title: 'auth.two_factor.recovery_title', description: 'auth.two_factor.recovery_subtitle' }
+                : { title: 'auth.two_factor.title', description: 'auth.two_factor.subtitle' },
+        );
+    }, [useRecovery]);
+
     function toggleMode() {
         setUseRecovery(!useRecovery);
         form.reset();
@@ -28,10 +37,7 @@ export default function AuthTwoFactorChallenge() {
     }
 
     return (
-        <AuthLayout
-            title={useRecovery ? t('auth.two_factor.recovery_title') : t('auth.two_factor.title')}
-            description={useRecovery ? t('auth.two_factor.recovery_subtitle') : t('auth.two_factor.subtitle')}
-        >
+        <>
             <form onSubmit={submit} className="flex flex-col gap-4">
                 {useRecovery ? (
                     <FormField
@@ -76,6 +82,8 @@ export default function AuthTwoFactorChallenge() {
                     </Button>
                 </div>
             </form>
-        </AuthLayout>
+        </>
     );
 }
+
+AuthTwoFactorChallenge.layout = authLayout('auth.two_factor.title', 'auth.two_factor.subtitle');

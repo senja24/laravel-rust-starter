@@ -28,3 +28,8 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Thin LTO and stripped symbols shrink the binary; fat LTO would need far more RAM to build.
+[profile.release]
+strip = "symbols"
+lto = "thin"

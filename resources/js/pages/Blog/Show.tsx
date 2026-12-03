@@ -4,6 +4,7 @@ import { ArrowLeft, Folder } from 'lucide-react';
 import RichHtml from '@/components/RichHtml';
 import TagBadge from '@/components/tag-badge';
 import { Separator } from '@/components/ui/separator';
+import '@/i18n/namespaces/blog';
 import { useT } from '@/i18n';
 import PublicLayout from '@/layouts/public-layout';
 import { formatDate } from '@/lib/format';
@@ -14,11 +15,12 @@ export default function BlogShow({ post }: BlogShowProps) {
     const { locale } = usePage().props;
 
     return (
-        <PublicLayout>
+        <>
             <Head title={post.title} />
             <article lang={post.language} className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-6 py-12 lg:px-8">
                 <Link
                     href="/blog"
+                    prefetch
                     className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:underline"
                 >
                     <ArrowLeft className="size-4" aria-hidden="true" />
@@ -27,6 +29,7 @@ export default function BlogShow({ post }: BlogShowProps) {
                 <header className="flex flex-col gap-4">
                     <Link
                         href={`/blog?category=${encodeURIComponent(post.category.slug)}`}
+                        prefetch
                         className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
                     >
                         <Folder className="size-4" aria-hidden="true" />
@@ -65,6 +68,8 @@ export default function BlogShow({ post }: BlogShowProps) {
                     </>
                 )}
             </article>
-        </PublicLayout>
+        </>
     );
 }
+
+BlogShow.layout = PublicLayout;

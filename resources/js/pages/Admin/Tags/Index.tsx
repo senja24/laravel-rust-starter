@@ -1,5 +1,6 @@
 import { TagIcon } from 'lucide-react';
 
+import { adminLayout } from '@/layouts/admin-layout';
 import TaxonomyIndex, { type TaxonomyCopy } from '@/components/admin/TaxonomyIndex';
 import type { AdminTagsIndexProps } from '@/types';
 
@@ -18,5 +19,19 @@ const copy: TaxonomyCopy = {
 };
 
 export default function AdminTagsIndex({ tags, filters }: AdminTagsIndexProps) {
-    return <TaxonomyIndex baseUrl="/admin/tags" items={tags} filters={filters} copy={copy} emptyIcon={TagIcon} />;
+    return (
+        <TaxonomyIndex
+            baseUrl="/admin/tags"
+            prop="tags"
+            items={tags}
+            filters={filters}
+            copy={copy}
+            emptyIcon={TagIcon}
+        />
+    );
 }
+
+AdminTagsIndex.layout = adminLayout({
+    title: copy.title,
+    breadcrumbs: [{ title: copy.nav, href: '/admin/tags' }],
+});

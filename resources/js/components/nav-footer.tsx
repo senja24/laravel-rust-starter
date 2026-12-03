@@ -28,7 +28,7 @@ export function NavFooter({
                                 tooltip={{ children: item.title }}
                                 className="text-neutral-600 hover:text-neutral-800 dark:text-neutral-300 dark:hover:text-neutral-100"
                             >
-                                <Link href={item.href}>
+                                <Link href={item.href} prefetch>
                                     {item.icon && <item.icon className="h-5 w-5" />}
                                     <span>{item.title}</span>
                                 </Link>

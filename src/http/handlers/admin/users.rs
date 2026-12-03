@@ -18,6 +18,11 @@ pub struct UserFilters {
 #[laravel::input(fills = User)]
 #[validate(authorize(UserPolicy::update, route("user")))]
 pub struct UpdateUserRole {
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.role",
+    )]
     pub role: Role,
 }
 

@@ -19,7 +19,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useInitials } from '@/hooks/use-initials';
 import { useT } from '@/i18n';
-import AdminLayout from '@/layouts/admin-layout';
+import { adminLayout } from '@/layouts/admin-layout';
 import { formatDate } from '@/lib/format';
 import type { AdminPostsIndexProps } from '@/types';
 
@@ -27,20 +27,19 @@ export default function AdminPostsIndex({ posts, filters }: AdminPostsIndexProps
     const t = useT();
     const getInitials = useInitials();
     const { locale, auth } = usePage().props;
-    const table = useTableFilters('/admin/posts', filters);
+    const table = useTableFilters('/admin/posts', filters, ['posts', 'filters']);
     const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
-    const breadcrumbs = [{ title: t('admin.nav.posts'), href: '/admin/posts' }];
     const canWrite = auth.user?.can.write_posts === true;
 
     return (
-        <AdminLayout title={t('admin.posts.title')} breadcrumbs={breadcrumbs}>
+        <>
             <PageHeader
                 title={t('admin.posts.title')}
                 description={t('admin.posts.description')}
                 actions={
                     canWrite && (
                         <Button asChild>
-                            <Link href="/admin/posts/create">
+                            <Link href="/admin/posts/create" prefetch>
                                 <PlusIcon aria-hidden="true" />
                                 {t('admin.posts.new')}
                             </Link>
@@ -91,7 +90,7 @@ export default function AdminPostsIndex({ posts, filters }: AdminPostsIndexProps
                         >
                             {canWrite && (
                                 <Button asChild>
-                                    <Link href="/admin/posts/create">
+                                    <Link href="/admin/posts/create" prefetch>
                                         <PlusIcon aria-hidden="true" />
                                         {t('admin.posts.new')}
                                     </Link>
@@ -151,7 +150,7 @@ export default function AdminPostsIndex({ posts, filters }: AdminPostsIndexProps
                                                 <RowActions name={post.title}>
                                                     {post.can.update && (
                                                         <DropdownMenuItem asChild>
-                                                            <Link href={`/admin/posts/${post.id}/edit`}>
+                                                            <Link href={`/admin/posts/${post.id}/edit`} prefetch>
                                                                 <PencilIcon aria-hidden="true" />
                                                                 {t('admin.actions.edit')}
                                                             </Link>
@@ -208,9 +207,14 @@ export default function AdminPostsIndex({ posts, filters }: AdminPostsIndexProps
                         </TableBody>
                     </DataTable>
                 )}
-                <DataFooter page={posts} />
+                <DataFooter page={posts} only={['posts', 'filters']} />
             </DataCard>
             <DeleteDialog target={deleting} onClose={() => setDeleting(null)} />
-        </AdminLayout>
+        </>
     );
 }
+
+AdminPostsIndex.layout = adminLayout({
+    title: 'admin.posts.title',
+    breadcrumbs: [{ title: 'admin.nav.posts', href: '/admin/posts' }],
+});

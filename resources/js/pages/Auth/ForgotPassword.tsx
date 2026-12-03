@@ -8,7 +8,7 @@ import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useT } from '@/i18n';
-import AuthLayout from '@/layouts/auth-layout';
+import { authLayout } from '@/layouts/auth-layout';
 
 export default function AuthForgotPassword() {
     const t = useT();
@@ -20,7 +20,7 @@ export default function AuthForgotPassword() {
     }
 
     return (
-        <AuthLayout title={t('auth.forgot.title')} description={t('auth.forgot.subtitle')}>
+        <>
             <div className="flex flex-col gap-6">
                 <StatusMessage />
 
@@ -53,6 +53,8 @@ export default function AuthForgotPassword() {
                     {t('auth.forgot.back_to')} <TextLink href="/login">{t('auth.forgot.login_link')}</TextLink>
                 </div>
             </div>
-        </AuthLayout>
+        </>
     );
 }
+
+AuthForgotPassword.layout = authLayout('auth.forgot.title', 'auth.forgot.subtitle');

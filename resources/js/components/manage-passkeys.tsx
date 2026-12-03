@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { KeyRound } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 
 import Heading from '@/components/heading';
 import PasskeyItem from '@/components/passkey-item';
@@ -10,7 +10,13 @@ import { Card } from '@/components/ui/card';
 import { useT } from '@/i18n';
 import type { PasskeyItem as Passkey } from '@/types/settings';
 
-export default function ManagePasskeys({ passkeys }: { passkeys: Passkey[] }) {
+export default function ManagePasskeys({
+    passkeys,
+    twoFactorEnabled,
+}: {
+    passkeys: Passkey[];
+    twoFactorEnabled: boolean;
+}) {
     const t = useT();
     const listRef = useRef<HTMLDivElement>(null);
     const previousCount = useRef(passkeys.length);
@@ -58,7 +64,10 @@ export default function ManagePasskeys({ passkeys }: { passkeys: Passkey[] }) {
                 )}
             </Card>
 
-            <PasskeyRegister onSuccess={() => router.reload({ only: ['passkeys'] })} />
+            <PasskeyRegister
+                twoFactorEnabled={twoFactorEnabled}
+                onSuccess={() => router.reload({ only: ['passkeys'] })}
+            />
         </div>
     );
 }

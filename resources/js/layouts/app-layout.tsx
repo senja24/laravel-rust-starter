@@ -1,35 +1,32 @@
-import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
-import { Toaster } from '@/components/ui/sonner';
+import '@/i18n/namespaces/admin';
+import LazyToaster from '@/components/lazy-toaster';
 import { useFlashToast } from '@/hooks/use-flash-toast';
-import { useDocumentLang } from '@/i18n';
+import { useDocumentLang, useT } from '@/i18n';
 import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
-import type { BreadcrumbItem } from '@/types';
+import type { LayoutBreadcrumb } from '@/layouts/page-layout';
 
+/** The admin sidebar shell. It stays mounted across visits, so the sidebar keeps its state and scroll position. */
 export default function AppLayout({
-    title,
     breadcrumbs = [],
-    flush = false,
     children,
 }: {
-    title: string;
-    breadcrumbs?: BreadcrumbItem[];
-    flush?: boolean;
+    breadcrumbs?: LayoutBreadcrumb[];
     children: ReactNode;
 }) {
+    const t = useT();
+
+    // Every page in the shell, admin or settings, hangs off the dashboard.
+    const trail: LayoutBreadcrumb[] = [{ title: 'admin.nav.dashboard', href: '/admin' }, ...breadcrumbs];
+
     useDocumentLang();
     useFlashToast();
 
     return (
-        <AppLayoutTemplate breadcrumbs={breadcrumbs}>
-            <Head title={title} />
-            <div
-                className={flush ? 'flex h-full flex-1 flex-col' : 'flex h-full flex-1 flex-col rounded-xl p-4 md:p-6'}
-            >
-                {children}
-            </div>
-            <Toaster />
+        <AppLayoutTemplate breadcrumbs={trail.map((item) => ({ title: t(item.title), href: item.href }))}>
+            {children}
+            <LazyToaster />
         </AppLayoutTemplate>
     );
 }

@@ -1,5 +1,6 @@
 pub mod ensure_admin_area;
 mod handle_inertia_requests;
+pub mod lazy_session;
 pub mod password_confirmed;
 
 use laravel::http::{Next, middleware};

@@ -1,53 +1,70 @@
-import { useForm } from '@inertiajs/react';
 import { Eye, EyeOff, LockKeyhole, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from '@/lib/toast';
 
-import InputError from '@/components/input-error';
+import ConfirmDialog from '@/components/confirm-dialog';
+import SecondFactorField from '@/components/second-factor-field';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Spinner } from '@/components/ui/spinner';
-import { useT, type TKey } from '@/i18n';
-import type { RecoveryCodes } from '@/types/settings';
+import { useSecondFactor } from '@/hooks/use-second-factor';
+import type { RecoveryCodesResult } from '@/hooks/use-two-factor-auth';
+import { useT } from '@/i18n';
+import type { RecoveryCodes, SecondFactor } from '@/types/settings';
+
+type Mode = 'view' | 'regenerate';
 
 export default function TwoFactorRecoveryCodes({
     recoveryCodes,
     fetchRecoveryCodes,
+    regenerateRecoveryCodes,
     clearRecoveryCodes,
-    error,
 }: {
     recoveryCodes: RecoveryCodes;
-    fetchRecoveryCodes: () => Promise<void>;
+    fetchRecoveryCodes: (secondFactor: SecondFactor) => Promise<RecoveryCodesResult>;
+    regenerateRecoveryCodes: (secondFactor: SecondFactor) => Promise<RecoveryCodesResult>;
     clearRecoveryCodes: () => void;
-    error: TKey | null;
 }) {
     const t = useT();
     const [visible, setVisible] = useState(false);
-    const [loading, setLoading] = useState(false);
-    const form = useForm({});
+    const [mode, setMode] = useState<Mode>('view');
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const [processing, setProcessing] = useState(false);
+    const [codeError, setCodeError] = useState<string | null>(null);
+    const secondFactor = useSecondFactor();
 
-    async function toggleVisibility() {
-        if (!visible && recoveryCodes.length === 0) {
-            setLoading(true);
-            await fetchRecoveryCodes();
-            setLoading(false);
-        }
-
-        if (visible) {
-            clearRecoveryCodes();
-        }
-
-        setVisible(!visible);
+    function openDialog(next: Mode) {
+        secondFactor.reset();
+        setCodeError(null);
+        setMode(next);
+        setDialogOpen(true);
     }
 
-    function regenerate() {
-        form.post('/settings/security/two-factor/recovery-codes', {
-            preserveScroll: true,
-            preserveState: true,
-            onSuccess: () => {
-                clearRecoveryCodes();
-                void fetchRecoveryCodes();
-            },
-        });
+    function toggleVisibility() {
+        if (visible) {
+            clearRecoveryCodes();
+            setVisible(false);
+        } else {
+            openDialog('view');
+        }
+    }
+
+    async function confirm() {
+        setProcessing(true);
+        const result = await (mode === 'view' ? fetchRecoveryCodes : regenerateRecoveryCodes)(secondFactor.value);
+        setProcessing(false);
+        // The server uses a code up even when the request fails, so every attempt needs a fresh one.
+        secondFactor.clear();
+
+        if (result.ok) {
+            setDialogOpen(false);
+            setVisible(true);
+
+            if (mode === 'regenerate') {
+                toast(t('toast.recovery_codes_regenerated'));
+            }
+        } else {
+            setCodeError(result.codeError);
+        }
     }
 
     const VisibilityIcon = visible ? EyeOff : Eye;
@@ -65,8 +82,7 @@ export default function TwoFactorRecoveryCodes({
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <Button
                         type="button"
-                        onClick={() => void toggleVisibility()}
-                        disabled={loading}
+                        onClick={toggleVisibility}
                         className="w-fit"
                         aria-expanded={visible}
                         aria-controls="recovery-codes-section"
@@ -75,42 +91,66 @@ export default function TwoFactorRecoveryCodes({
                         {visible ? t('settings.recovery.hide') : t('settings.recovery.view')}
                     </Button>
 
-                    {visible && !error && (
+                    {visible && (
                         <Button
                             type="button"
                             variant="secondary"
-                            onClick={regenerate}
-                            disabled={form.processing}
+                            onClick={() => openDialog('regenerate')}
                             aria-describedby="regenerate-warning"
                         >
-                            {form.processing ? <Spinner /> : <RefreshCw />}
+                            <RefreshCw />
                             {t('settings.recovery.regenerate')}
                         </Button>
                     )}
                 </div>
 
                 <div id="recovery-codes-section" className={visible ? 'mt-3 flex flex-col gap-3' : undefined}>
-                    {visible &&
-                        (error ? (
-                            <InputError message={t(error)} />
-                        ) : (
-                            <>
-                                <ul
-                                    aria-label={t('settings.recovery.list_label')}
-                                    className="grid gap-1 rounded-lg bg-muted p-4 font-mono text-sm"
-                                >
-                                    {recoveryCodes.map((code) => (
-                                        <li key={code} className="select-text">
-                                            {code}
-                                        </li>
-                                    ))}
-                                </ul>
-                                <p id="regenerate-warning" className="text-xs text-muted-foreground">
-                                    {t('settings.recovery.warning')}
-                                </p>
-                            </>
-                        ))}
+                    {visible && (
+                        <>
+                            <ul
+                                aria-label={t('settings.recovery.list_label')}
+                                className="grid gap-1 rounded-lg bg-muted p-4 font-mono text-sm"
+                            >
+                                {recoveryCodes.map((code) => (
+                                    <li key={code} className="select-text">
+                                        {code}
+                                    </li>
+                                ))}
+                            </ul>
+                            <p id="regenerate-warning" className="text-xs text-muted-foreground">
+                                {t('settings.recovery.warning')}
+                            </p>
+                        </>
+                    )}
                 </div>
+
+                <ConfirmDialog
+                    open={dialogOpen}
+                    onOpenChange={setDialogOpen}
+                    title={
+                        mode === 'view' ? t('settings.recovery.view_title') : t('settings.recovery.regenerate_title')
+                    }
+                    description={
+                        mode === 'view'
+                            ? t('settings.recovery.view_description')
+                            : t('settings.recovery.regenerate_description')
+                    }
+                    confirmLabel={mode === 'view' ? t('settings.recovery.show') : t('settings.recovery.regenerate')}
+                    cancelLabel={t('settings.second_factor.cancel')}
+                    confirmIcon={mode === 'view' ? Eye : RefreshCw}
+                    confirmVariant={mode === 'view' ? 'default' : 'destructive'}
+                    confirmDisabled={secondFactor.missing}
+                    processing={processing}
+                    onConfirm={() => void confirm()}
+                >
+                    <SecondFactorField
+                        state={secondFactor}
+                        id="recovery-codes"
+                        error={codeError ?? undefined}
+                        disabled={processing}
+                        autoFocus
+                    />
+                </ConfirmDialog>
             </CardContent>
         </Card>
     );

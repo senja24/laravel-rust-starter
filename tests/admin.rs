@@ -395,6 +395,37 @@ async fn updating_a_category_redirects_back_to_the_index_with_a_toast(app: Appli
 }
 
 #[laravel::test]
+async fn category_validation_errors_are_translation_keys_in_either_locale(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    create!(Category::factory() { name: "Taken Category", slug: "taken-category" }).await?;
+
+    for locale in ["id", "en"] {
+        app.post("/admin/categories")
+            .acting_as(&admin)
+            .cookie("locale", locale)
+            .from("/admin/categories")
+            .form([("name", "Taken Category"), ("slug", "fresh-category")])
+            .follow_redirects()
+            .await
+            .assert_inertia()
+            .equals("locale", locale)
+            .equals("errors.name", "validation.unique|attribute=attribute.name");
+
+        app.post("/admin/categories")
+            .acting_as(&admin)
+            .cookie("locale", locale)
+            .from("/admin/categories")
+            .form([("name", "Fresh Category")])
+            .follow_redirects()
+            .await
+            .assert_inertia()
+            .equals("errors.slug", "validation.required|attribute=attribute.slug");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn updating_a_tag_redirects_back_to_the_index_with_a_toast(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let tag = Tag::factory().create().await?;
@@ -938,6 +969,43 @@ async fn duplicate_tag_ids_are_invalid_instead_of_failing(app: Application) -> l
         .assert_redirect_back_with_errors(&["tag_ids"]);
     app.assert_database_missing("posts", json!({ "slug": "twice-tagged" }))
         .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn post_type_and_list_errors_are_translation_keys(app: Application) -> laravel::Result<()> {
+    let editor = User::factory().editor().create().await?;
+
+    app.post("/admin/posts")
+        .acting_as(&editor)
+        .from("/admin/posts/create")
+        .form([
+            ("slug", "typed-errors"),
+            ("language", "fr"),
+            ("category_id", "abc"),
+            ("excerpt[0]", "x"),
+            ("remove_featured_image", "maybe"),
+            ("body_html", "<p>x</p>"),
+            ("tag_ids[0]", "999999"),
+        ])
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .equals("errors.title", "validation.required|attribute=attribute.title")
+        .equals("errors.excerpt", "validation.invalid|attribute=attribute.excerpt")
+        .equals(
+            "errors.remove_featured_image",
+            "validation.invalid|attribute=attribute.remove_featured_image",
+        )
+        .equals("errors.language", "validation.invalid|attribute=attribute.language")
+        .equals(
+            "errors.category_id",
+            "validation.invalid|attribute=attribute.category_id",
+        )
+        .satisfies("errors", |errors: serde_json::Value| {
+            errors["tag_ids.0"] == "validation.exists|attribute=attribute.tag"
+        });
 
     Ok(())
 }

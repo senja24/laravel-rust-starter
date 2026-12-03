@@ -20,14 +20,6 @@ export const passkeys: Record<keyof typeof idPasskeys, string> = {
     'passkeys.remove_description': 'Once removed, this passkey can no longer be used to sign in.',
     'passkeys.remove_failed': 'The passkey could not be removed. Please try again.',
     'passkeys.removing': 'Removing...',
-    'passkeys.sign_in': 'Sign in with a passkey',
-    'passkeys.signing_in': 'Checking passkey...',
-    'passkeys.separator': 'Or continue with email',
-    'passkeys.cancelled': 'The passkey request was cancelled or timed out. Please try again.',
-    'error.passkey_failed': 'The passkey could not be verified. Please try again.',
-    'error.passkey_exists': 'This passkey is already registered.',
-    'error.passkey_limit': 'You already have 10 passkeys. Remove one to add another.',
-    'error.passkey_name': 'Enter a passkey name of at most 100 characters.',
-    'toast.passkey_added': 'Passkey added.',
-    'toast.passkey_removed': 'Passkey removed.',
+    'passkeys.code_hint':
+        'Two-factor authentication is on. Enter the 6-digit code from your authenticator app to add a passkey.',
 };

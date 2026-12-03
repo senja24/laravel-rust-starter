@@ -25,6 +25,7 @@ export default function LatestPosts({ posts }: { posts: PostSummary[] }) {
             action={
                 <Link
                     href="/blog"
+                    prefetch
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-[#f53003] underline underline-offset-4 dark:text-[#FF4433]"
                 >
                     {t('landing.blog.view_all')}
@@ -57,6 +58,7 @@ export default function LatestPosts({ posts }: { posts: PostSummary[] }) {
                                     <h3 className="text-base font-medium text-balance">
                                         <Link
                                             href={`/blog/${encodeURIComponent(post.slug)}`}
+                                            prefetch
                                             className="hover:underline"
                                         >
                                             {post.title}

@@ -1,0 +1,74 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block footer %}{% call mail.footer() %}&copy; {{ app_name }}. Hak cipta dilindungi undang-undang.{% endcall %}{% endblock %}
+
+{% block content %}
+    {% if kind == "passkey_added" %}
+        <h1>Kunci sandi baru ditambahkan</h1>
+        <p>Kunci sandi (passkey) baru bernama <strong>{{ name }}</strong> ditambahkan ke akun {{ app_name }} Anda. Kunci sandi ini bisa dipakai untuk masuk tanpa kata sandi atau kode autentikasi.</p>
+    {% elif kind == "passkey_removed" %}
+        <h1>Kunci sandi dihapus</h1>
+        <p>Kunci sandi (passkey) bernama <strong>{{ name }}</strong> dihapus dari akun {{ app_name }} Anda dan tidak bisa dipakai lagi untuk masuk.</p>
+    {% elif kind == "password_reset" %}
+        <h1>Kata sandi Anda diatur ulang</h1>
+        <p>Kata sandi akun {{ app_name }} Anda diatur ulang lewat tautan yang dikirim ke alamat ini, dan semua perangkat dikeluarkan dari akun.</p>
+        {% if names %}
+            <p>Demi keamanan, semua kunci sandi (passkey) di akun ini dihapus. Tambahkan lagi kunci sandi Anda setelah masuk. Kunci sandi yang dihapus:</p>
+            <ul>
+                {% for passkey in names %}<li>{{ passkey }}</li>{% endfor %}
+            </ul>
+        {% endif %}
+    {% elif kind == "password_changed" %}
+        <h1>Kata sandi Anda diubah</h1>
+        <p>Kata sandi akun {{ app_name }} Anda diubah dari halaman pengaturan, dan perangkat Anda yang lain dikeluarkan dari akun.</p>
+    {% elif kind == "email_changed" %}
+        <h1>Alamat email Anda diubah</h1>
+        <p>Alamat email akun {{ app_name }} Anda diubah menjadi <strong>{{ masked_email }}</strong>. Pemberitahuan seperti ini sekarang dikirim ke alamat baru, dan semua perangkat lain dikeluarkan dari akun.</p>
+        <p>Jika Anda tidak melakukan perubahan ini, tekan tombol di bawah dalam 7 hari untuk mengembalikan alamat ini. Semua orang akan dikeluarkan dari akun, lalu Anda membuat kata sandi baru lewat "Lupa kata sandi" di halaman masuk. Tautan ini hanya bisa dipakai sekali.</p>
+        {{ mail.button("Bukan saya: kembalikan email saya", restore_url) }}
+    {% elif kind == "email_restored" %}
+        <h1>Alamat email Anda dikembalikan</h1>
+        <p>Tautan pemulihan memasang kembali alamat ini di akun {{ app_name }} Anda, menggantikan <strong>{{ masked_email }}</strong>. Semua perangkat dikeluarkan dari akun, kata sandi diganti, dan kunci sandi dihapus. Buat kata sandi baru lewat "Lupa kata sandi" di halaman masuk.</p>
+    {% elif kind == "email_restored_elsewhere" %}
+        <h1>Alamat ini dilepas dari sebuah akun</h1>
+        <p>Pemilik sebuah akun {{ app_name }} memakai tautan pemulihan untuk memasang kembali alamat lamanya (<strong>{{ masked_email }}</strong>), jadi alamat ini tidak lagi terhubung ke akun itu dan tidak akan menerima pemberitahuannya.</p>
+    {% elif kind == "two_factor_enabled" %}
+        <h1>Autentikasi dua faktor diaktifkan</h1>
+        <p>Autentikasi dua faktor untuk akun {{ app_name }} Anda baru saja diaktifkan. Sekarang Anda perlu kode dari aplikasi autentikator untuk masuk.</p>
+        {% if passkeys > 0 %}
+            <p>Akun Anda punya {{ passkeys }} kunci sandi. Kunci sandi bisa dipakai masuk tanpa kode, jadi periksa daftarnya dan hapus yang tidak Anda kenal.</p>
+        {% else %}
+            <p>Akun Anda tidak punya kunci sandi.</p>
+        {% endif %}
+    {% elif kind == "two_factor_disabled" %}
+        <h1>Autentikasi dua faktor dinonaktifkan</h1>
+        <p>Autentikasi dua faktor untuk akun {{ app_name }} Anda baru saja dinonaktifkan. Sekarang Anda bisa masuk hanya dengan kata sandi.</p>
+    {% elif kind == "recovery_codes_regenerated" %}
+        <h1>Kode pemulihan baru dibuat</h1>
+        <p>Kode pemulihan dua faktor yang baru dibuat untuk akun {{ app_name }} Anda. Kode pemulihan yang lama tidak berlaku lagi.</p>
+    {% else %}
+        <h1>Beberapa kode masuk yang salah dimasukkan</h1>
+        <p>Dalam satu jam terakhir, beberapa kode autentikasi atau kode pemulihan yang salah dimasukkan untuk akun {{ app_name }} Anda. Orang yang memasukkannya mungkin tahu kata sandi Anda.</p>
+    {% endif %}
+
+    <p>Waktu: {{ occurred_at }} (waktu UTC; tambahkan 7 jam untuk WIB).</p>
+
+    {% if kind == "password_reset" %}
+        <p>Jika Anda tidak mengatur ulang kata sandi, segera atur ulang lagi dan periksa kunci sandi di akun Anda.</p>
+    {% elif kind != "email_changed" and kind != "email_restored_elsewhere" %}
+        <p>Jika ini bukan Anda, segera atur ulang kata sandi dan hapus kunci sandi yang tidak Anda kenal.</p>
+    {% endif %}
+
+    {% if kind != "email_changed" and kind != "email_restored_elsewhere" %}
+        {{ mail.button("Buka pengaturan keamanan", url) }}
+    {% endif %}
+{% endblock %}
+
+{% block subcopy %}
+    {% if kind == "email_changed" %}
+        {% call mail.subcopy() %}Jika tombol tidak berfungsi, salin dan tempel URL ini di peramban Anda: <a href="{{ restore_url }}">{{ restore_url }}</a>{% endcall %}
+    {% elif kind != "email_restored_elsewhere" %}
+        {% call mail.subcopy() %}Jika tombol tidak berfungsi, salin dan tempel URL ini di peramban Anda: <a href="{{ url }}">{{ url }}</a>{% endcall %}
+    {% endif %}
+{% endblock %}

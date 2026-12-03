@@ -1,5 +1,6 @@
 import { FolderIcon } from 'lucide-react';
 
+import { adminLayout } from '@/layouts/admin-layout';
 import TaxonomyIndex, { type TaxonomyCopy } from '@/components/admin/TaxonomyIndex';
 import type { AdminCategoriesIndexProps } from '@/types';
 
@@ -21,6 +22,7 @@ export default function AdminCategoriesIndex({ categories, filters }: AdminCateg
     return (
         <TaxonomyIndex
             baseUrl="/admin/categories"
+            prop="categories"
             items={categories}
             filters={filters}
             copy={copy}
@@ -28,3 +30,8 @@ export default function AdminCategoriesIndex({ categories, filters }: AdminCateg
         />
     );
 }
+
+AdminCategoriesIndex.layout = adminLayout({
+    title: copy.title,
+    breadcrumbs: [{ title: copy.nav, href: '/admin/categories' }],
+});

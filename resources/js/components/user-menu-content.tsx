@@ -42,7 +42,7 @@ export function UserMenuContent({ user }: { user: AuthUser }) {
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
                 <DropdownMenuItem asChild>
-                    <Link className="w-full cursor-pointer" href="/settings/profile">
+                    <Link className="w-full cursor-pointer" href="/settings/profile" prefetch>
                         <Settings />
                         {t('nav.settings')}
                     </Link>

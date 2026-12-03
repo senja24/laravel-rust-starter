@@ -6,7 +6,7 @@ import AppLogoIcon from '@/components/app-logo-icon';
 import AppearanceMenu from '@/components/appearance-menu';
 import LanguageSwitch from '@/components/LanguageSwitch';
 import TextLink from '@/components/text-link';
-import { Toaster } from '@/components/ui/sonner';
+import LazyToaster from '@/components/lazy-toaster';
 import { useFlashToast } from '@/hooks/use-flash-toast';
 import { useDocumentLang, useT } from '@/i18n';
 
@@ -26,7 +26,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
 
     return (
         <div className="flex min-h-screen flex-col bg-background text-foreground">
-            <Toaster />
+            <LazyToaster />
             <a
                 href="#main"
                 className="sr-only rounded-md bg-foreground px-3 py-2 text-sm text-background focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60]"
@@ -38,6 +38,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
                     <Link
                         href="/"
+                        prefetch
                         className="flex items-center gap-2 rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
@@ -47,21 +48,21 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                     </Link>
 
                     <nav aria-label={t('nav.main')} className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-                        <Link href="/blog" className={ghostLinkClass}>
+                        <Link href="/blog" prefetch className={ghostLinkClass}>
                             <Newspaper className="size-4" aria-hidden="true" />
                             {t('nav.blog')}
                         </Link>
                         <LanguageSwitch />
                         <AppearanceMenu />
                         {canAccessAdmin && (
-                            <Link href="/admin" className={outlineLinkClass}>
+                            <Link href="/admin" prefetch className={outlineLinkClass}>
                                 <LayoutDashboard className="size-4" aria-hidden="true" />
                                 {t('nav.dashboard')}
                             </Link>
                         )}
                         {user ? (
                             <>
-                                <Link href="/settings/profile" className={ghostLinkClass}>
+                                <Link href="/settings/profile" prefetch className={ghostLinkClass}>
                                     <UserRound className="size-4" aria-hidden="true" />
                                     {t('nav.settings')}
                                 </Link>
@@ -78,11 +79,11 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                             </>
                         ) : (
                             <>
-                                <Link href="/login" className={ghostLinkClass}>
+                                <Link href="/login" prefetch className={ghostLinkClass}>
                                     <LogIn className="size-4" aria-hidden="true" />
                                     {t('nav.login')}
                                 </Link>
-                                <Link href="/register" className={outlineLinkClass}>
+                                <Link href="/register" prefetch className={outlineLinkClass}>
                                     <UserPlus className="size-4" aria-hidden="true" />
                                     {t('nav.signup')}
                                 </Link>
@@ -99,7 +100,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
             <footer className="mt-16 border-t">
                 <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10 text-sm lg:px-8">
                     <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-                        <Link href="/" className="flex w-fit items-center gap-2 rounded-md font-medium">
+                        <Link href="/" prefetch className="flex w-fit items-center gap-2 rounded-md font-medium">
                             <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
                                 <AppLogoIcon className="size-5 fill-current" />
                             </span>
@@ -107,19 +108,19 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                         </Link>
                         <ul className="flex flex-wrap gap-x-6 gap-y-2 text-muted-foreground">
                             <li>
-                                <Link href="/blog" className="hover:text-foreground">
+                                <Link href="/blog" prefetch className="hover:text-foreground">
                                     {t('nav.blog')}
                                 </Link>
                             </li>
                             {!user && (
                                 <>
                                     <li>
-                                        <Link href="/login" className="hover:text-foreground">
+                                        <Link href="/login" prefetch className="hover:text-foreground">
                                             {t('nav.login')}
                                         </Link>
                                     </li>
                                     <li>
-                                        <Link href="/register" className="hover:text-foreground">
+                                        <Link href="/register" prefetch className="hover:text-foreground">
                                             {t('nav.signup')}
                                         </Link>
                                     </li>

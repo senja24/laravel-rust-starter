@@ -25,4 +25,8 @@ export const common = {
     'footer.copyright': 'Hak cipta dilindungi.',
     'footer.built_by': 'Dibuat oleh',
     'footer.built_by_name': 'Jajan Digital',
+    'blog.pagination.label': 'Navigasi halaman',
+    'blog.pagination.prev': 'Sebelumnya',
+    'blog.pagination.next': 'Berikutnya',
+    'nav.settings': 'Pengaturan',
 } as const;

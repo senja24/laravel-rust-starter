@@ -59,6 +59,7 @@ function NavGroupItem({ item }: { item: NavItem & { children: NavItem[] } }) {
                             <DropdownMenuItem key={child.href} asChild>
                                 <Link
                                     href={child.href}
+                                    prefetch
                                     aria-current={isCurrentOrParentUrl(child.href) ? 'page' : undefined}
                                 >
                                     {child.title}
@@ -88,6 +89,7 @@ function NavGroupItem({ item }: { item: NavItem & { children: NavItem[] } }) {
                                 <SidebarMenuSubButton asChild isActive={isCurrentOrParentUrl(child.href)}>
                                     <Link
                                         href={child.href}
+                                        prefetch
                                         aria-current={isCurrentOrParentUrl(child.href) ? 'page' : undefined}
                                     >
                                         <span>{child.title}</span>
@@ -119,7 +121,7 @@ export function NavMain({ items, label }: { items: NavItem[]; label: string }) {
                                 isActive={item.exact ? isCurrentUrl(item.href) : isCurrentOrParentUrl(item.href)}
                                 tooltip={{ children: item.title }}
                             >
-                                <Link href={item.href}>
+                                <Link href={item.href} prefetch>
                                     {item.icon && <item.icon />}
                                     <span>{item.title}</span>
                                 </Link>

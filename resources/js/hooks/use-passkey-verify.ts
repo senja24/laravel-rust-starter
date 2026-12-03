@@ -135,6 +135,8 @@ export function usePasskeyVerify(): UsePasskeyVerifyReturn {
             }
 
             succeeded = true;
+            // The login was a fetch, so the global non-GET flush never ran; drop pages prefetched while signed out.
+            router.flushAll();
             router.visit(safeRedirect(result.redirect), {
                 onError: resetAfterFailedVisit,
                 onCancel: resetAfterFailedVisit,

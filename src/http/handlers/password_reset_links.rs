@@ -6,13 +6,18 @@ use laravel::validation::ValidRequest;
 
 use crate::http::handlers::password_resets;
 use crate::mail::ResetPasswordLink;
-use crate::models::{Language, User};
+use crate::models::User;
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct ForgotPassword {
     #[transform(lowercase)]
-    #[validate(required, email)]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        email.message("validation.email|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.email",
+    )]
     email: String,
 }
 
@@ -21,10 +26,6 @@ pub async fn create() -> Page {
 }
 
 pub async fn store(passwords: Passwords<User>, form: ValidRequest<ForgotPassword>) -> laravel::Result<Redirect> {
-    let language = match form.request().cookie("locale").as_deref() {
-        Some("en") => Language::En,
-        _ => Language::Id,
-    };
     let email = form.email.as_str();
 
     passwords
@@ -34,6 +35,10 @@ pub async fn store(passwords: Passwords<User>, form: ValidRequest<ForgotPassword
             let route = route!(password_resets::create, token = &token, email = email)?;
             let url = reset_url(&laravel::config().app.url, &route)
                 .ok_or_else(|| laravel::Error::msg("the reset route has no path"))?;
+
+            // The account's language, not the requester's: anyone can ask for a reset of any
+            // address, and the email goes to the owner.
+            let language = user.locale;
 
             mail::to(&user).queue(ResetPasswordLink { url, language }).await
         })

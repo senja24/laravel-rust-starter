@@ -17,6 +17,7 @@ export default function PageHeader({ title, description, back, actions }: Props)
             {back && (
                 <Link
                     href={back.href}
+                    prefetch
                     className="inline-flex w-fit items-center gap-1.5 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                     <ArrowLeftIcon className="size-4" aria-hidden="true" />

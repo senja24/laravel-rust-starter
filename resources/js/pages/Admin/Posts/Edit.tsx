@@ -3,18 +3,13 @@ import PostForm from '@/components/admin/PostForm';
 import RichHtml from '@/components/RichHtml';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useT } from '@/i18n';
-import AdminLayout from '@/layouts/admin-layout';
+import { adminLayout } from '@/layouts/admin-layout';
 import type { AdminPostsEditProps } from '@/types';
 
 export default function AdminPostsEdit({ post, categories, tags }: AdminPostsEditProps) {
     const t = useT();
-    const breadcrumbs = [
-        { title: t('admin.nav.posts'), href: '/admin/posts' },
-        { title: t('admin.posts.edit_title'), href: '#' },
-    ];
-
     return (
-        <AdminLayout title={t('admin.posts.edit_title')} breadcrumbs={breadcrumbs}>
+        <>
             <PageHeader
                 title={t('admin.posts.edit_title')}
                 description={t('admin.posts.edit_description')}
@@ -34,6 +29,14 @@ export default function AdminPostsEdit({ post, categories, tags }: AdminPostsEdi
                     </CardContent>
                 </Card>
             )}
-        </AdminLayout>
+        </>
     );
 }
+
+AdminPostsEdit.layout = adminLayout({
+    title: 'admin.posts.edit_title',
+    breadcrumbs: [
+        { title: 'admin.nav.posts', href: '/admin/posts' },
+        { title: 'admin.posts.edit_title', href: '#' },
+    ],
+});

@@ -15,11 +15,20 @@ use crate::support::now_seconds;
 #[validate(anyone)]
 pub struct Login {
     #[transform(lowercase)]
-    #[validate(required, email)]
+    #[validate(
+        required.message("validation.required|attribute=:attribute"),
+        email.message("validation.email|attribute=:attribute"),
+        invalid = "validation.invalid|attribute=:attribute",
+        label = "attribute.email",
+    )]
     email: String,
-    #[validate(required)]
+    #[validate(
+        required.message("validation.required|attribute=attribute.password"),
+        invalid = "validation.invalid|attribute=attribute.password",
+    )]
     password: Password,
     #[serde(default)]
+    #[validate(invalid = "validation.invalid|attribute=attribute.remember")]
     remember: bool,
 }
 

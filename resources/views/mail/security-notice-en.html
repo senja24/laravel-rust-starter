@@ -1,0 +1,72 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    {% if kind == "passkey_added" %}
+        <h1>A passkey was added</h1>
+        <p>A new passkey named <strong>{{ name }}</strong> was added to your {{ app_name }} account. It can be used to sign in without your password or authentication code.</p>
+    {% elif kind == "passkey_removed" %}
+        <h1>A passkey was removed</h1>
+        <p>The passkey named <strong>{{ name }}</strong> was removed from your {{ app_name }} account and can no longer be used to sign in.</p>
+    {% elif kind == "password_reset" %}
+        <h1>Your password was reset</h1>
+        <p>The password of your {{ app_name }} account was reset with a link sent to this address, and every device was signed out.</p>
+        {% if names %}
+            <p>Every passkey on the account was removed to keep it safe. Add your passkeys again after you sign in. Removed passkeys:</p>
+            <ul>
+                {% for passkey in names %}<li>{{ passkey }}</li>{% endfor %}
+            </ul>
+        {% endif %}
+    {% elif kind == "password_changed" %}
+        <h1>Your password was changed</h1>
+        <p>The password of your {{ app_name }} account was changed from its settings, and your other devices were signed out.</p>
+    {% elif kind == "email_changed" %}
+        <h1>Your email address was changed</h1>
+        <p>The email address of your {{ app_name }} account was changed to <strong>{{ masked_email }}</strong>. Notices like this one now go to the new address, and every other device was signed out.</p>
+        <p>If you didn't make this change, use the button below within 7 days to put this address back. It signs everyone out, and you then choose a new password with "Forgot password" on the login page. The link works once.</p>
+        {{ mail.button("This wasn't me: restore my email", restore_url) }}
+    {% elif kind == "email_restored" %}
+        <h1>Your email address was restored</h1>
+        <p>The restore link put this address back on your {{ app_name }} account, replacing <strong>{{ masked_email }}</strong>. Every device was signed out, the password was replaced, and passkeys were removed. Choose a new password with "Forgot password" on the login page.</p>
+    {% elif kind == "email_restored_elsewhere" %}
+        <h1>This address was removed from an account</h1>
+        <p>The owner of a {{ app_name }} account used a restore link to put back their previous address (<strong>{{ masked_email }}</strong>), so this address no longer belongs to that account and won't receive its notices.</p>
+    {% elif kind == "two_factor_enabled" %}
+        <h1>Two-factor authentication was turned on</h1>
+        <p>Two-factor authentication was turned on for your {{ app_name }} account. Signing in now needs a code from your authenticator app.</p>
+        {% if passkeys > 0 %}
+            <p>Your account has {{ passkeys }} passkey(s). A passkey signs in without the code, so review them and remove any you don't recognize.</p>
+        {% else %}
+            <p>Your account has no passkeys.</p>
+        {% endif %}
+    {% elif kind == "two_factor_disabled" %}
+        <h1>Two-factor authentication was turned off</h1>
+        <p>Two-factor authentication was turned off for your {{ app_name }} account. Signing in now needs only your password.</p>
+    {% elif kind == "recovery_codes_regenerated" %}
+        <h1>New recovery codes were created</h1>
+        <p>New two-factor recovery codes were created for your {{ app_name }} account. Your old recovery codes no longer work.</p>
+    {% else %}
+        <h1>Several wrong sign-in codes were entered</h1>
+        <p>In the last hour, several wrong authentication or recovery codes were entered for your {{ app_name }} account. Whoever entered them may know your password.</p>
+    {% endif %}
+
+    <p>Time: {{ occurred_at }} (Coordinated Universal Time; add 7 hours for WIB).</p>
+
+    {% if kind == "password_reset" %}
+        <p>If you didn't reset your password, reset it again now and check your account's passkeys.</p>
+    {% elif kind != "email_changed" and kind != "email_restored_elsewhere" %}
+        <p>If this wasn't you, reset your password now and remove any passkey you don't recognize.</p>
+    {% endif %}
+
+    {% if kind != "email_changed" and kind != "email_restored_elsewhere" %}
+        {{ mail.button("Review your security settings", url) }}
+    {% endif %}
+{% endblock %}
+
+{% block subcopy %}
+    {% if kind == "email_changed" %}
+        {% call mail.subcopy() %}If the button doesn't work, paste this URL into your browser: <a href="{{ restore_url }}">{{ restore_url }}</a>{% endcall %}
+    {% elif kind != "email_restored_elsewhere" %}
+        {% call mail.subcopy() %}If the button doesn't work, paste this URL into your browser: <a href="{{ url }}">{{ url }}</a>{% endcall %}
+    {% endif %}
+{% endblock %}

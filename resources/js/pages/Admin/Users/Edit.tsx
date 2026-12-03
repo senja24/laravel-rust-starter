@@ -9,7 +9,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useT } from '@/i18n';
 import PageHeader from '@/components/admin/PageHeader';
-import AdminLayout from '@/layouts/admin-layout';
+import { adminLayout } from '@/layouts/admin-layout';
 import { roleLabels } from '@/lib/roles';
 import type { AdminUsersEditProps, Role } from '@/types';
 
@@ -20,10 +20,6 @@ export default function AdminUsersEdit(props: AdminUsersEditProps) {
 
 function UserEdit({ user, roles }: AdminUsersEditProps) {
     const t = useT();
-    const breadcrumbs = [
-        { title: t('admin.nav.users'), href: '/admin/users' },
-        { title: t('admin.users.edit_title'), href: '#' },
-    ];
     const { props } = usePage();
     const isSelf = props.auth.user?.id === user.id;
     const form = useForm({ role: user.role });
@@ -34,7 +30,7 @@ function UserEdit({ user, roles }: AdminUsersEditProps) {
     }
 
     return (
-        <AdminLayout title={t('admin.users.edit_title')} breadcrumbs={breadcrumbs} width="narrow">
+        <>
             <PageHeader
                 title={t('admin.users.edit_title')}
                 description={t('admin.users.edit_description')}
@@ -85,7 +81,7 @@ function UserEdit({ user, roles }: AdminUsersEditProps) {
                                 {t('admin.actions.save')}
                             </Button>
                             <Button variant="outline" asChild>
-                                <Link href="/admin/users">
+                                <Link href="/admin/users" prefetch>
                                     <ArrowLeft aria-hidden="true" />
                                     {t('admin.actions.back')}
                                 </Link>
@@ -94,6 +90,15 @@ function UserEdit({ user, roles }: AdminUsersEditProps) {
                     </form>
                 </CardContent>
             </Card>
-        </AdminLayout>
+        </>
     );
 }
+
+AdminUsersEdit.layout = adminLayout({
+    title: 'admin.users.edit_title',
+    breadcrumbs: [
+        { title: 'admin.nav.users', href: '/admin/users' },
+        { title: 'admin.users.edit_title', href: '#' },
+    ],
+    width: 'narrow',
+});

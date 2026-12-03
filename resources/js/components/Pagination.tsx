@@ -6,7 +6,8 @@ import { buttonVariants } from '@/components/ui/button';
 import { useT } from '@/i18n';
 import type { PageLink } from '@/types';
 
-export default function Pagination({ links }: { links: PageLink[] }) {
+/** `only` makes page changes partial reloads of those props. */
+export default function Pagination({ links, only }: { links: PageLink[]; only?: string[] }) {
     const t = useT();
 
     if (!links.some((link) => link.url !== null && !link.active)) {
@@ -39,7 +40,9 @@ export default function Pagination({ links }: { links: PageLink[] }) {
                             ) : (
                                 <Link
                                     href={link.url}
+                                    prefetch
                                     preserveScroll
+                                    {...(only !== undefined && { only })}
                                     aria-current={link.active ? 'page' : undefined}
                                     className={buttonVariants({
                                         variant: link.active ? 'default' : 'outline',

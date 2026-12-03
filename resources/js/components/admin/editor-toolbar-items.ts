@@ -19,7 +19,7 @@ import {
     UnlinkIcon,
     type LucideIcon,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 
 import type { TKey } from '@/i18n';
 

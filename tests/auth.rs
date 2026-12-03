@@ -33,6 +33,69 @@ async fn registering_with_an_admin_role_still_creates_a_member(app: Application)
 }
 
 #[laravel::test]
+async fn registration_password_errors_are_translation_keys_in_either_locale(app: Application) {
+    for locale in ["id", "en"] {
+        app.post("/register")
+            .cookie("locale", locale)
+            .from("/register")
+            .form([
+                ("name", "Mallory"),
+                ("email", "mallory@example.test"),
+                ("password", "a-long-secret-password"),
+                ("password_confirmation", "a-different-password"),
+            ])
+            .follow_redirects()
+            .await
+            .assert_inertia()
+            .equals("locale", locale)
+            .equals("errors.password", "validation.confirmed|attribute=attribute.password");
+
+        app.post("/register")
+            .cookie("locale", locale)
+            .from("/register")
+            .form([
+                ("name", "Mallory"),
+                ("email", "mallory@example.test"),
+                ("password", "short"),
+                ("password_confirmation", "short"),
+            ])
+            .follow_redirects()
+            .await
+            .assert_inertia()
+            .equals(
+                "errors.password",
+                "validation.password|attribute=attribute.password|min=8",
+            );
+    }
+
+    let too_long = "x".repeat(80);
+    app.post("/register")
+        .from("/register")
+        .form([
+            ("name", "Mallory"),
+            ("email", "mallory@example.test"),
+            ("password", too_long.as_str()),
+            ("password_confirmation", too_long.as_str()),
+        ])
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .equals("errors.password", "validation.invalid|attribute=attribute.password");
+
+    app.post("/login")
+        .from("/login")
+        .form([
+            ("email", "mallory@example.test"),
+            ("password", PASSWORD),
+            ("remember", "maybe"),
+        ])
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .equals("errors.remember", "validation.invalid|attribute=attribute.remember");
+}
+
+#[laravel::test]
 async fn an_admin_logs_in_and_lands_on_the_intended_admin_page(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
 

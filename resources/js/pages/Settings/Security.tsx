@@ -9,8 +9,9 @@ import ManageTwoFactor from '@/components/manage-two-factor';
 import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import '@/i18n/namespaces/passkeys';
 import { useT } from '@/i18n';
-import SettingsShell from '@/layouts/settings/settings-shell';
+import { prepareSettingsLayout, settingsLayout } from '@/layouts/settings/settings-shell';
 import type { SecurityProps } from '@/types/settings';
 
 export default function SettingsSecurity({ two_factor: twoFactor, passkeys }: SecurityProps) {
@@ -39,7 +40,7 @@ export default function SettingsSecurity({ two_factor: twoFactor, passkeys }: Se
     }
 
     return (
-        <SettingsShell title={t('settings.security.page_title')}>
+        <>
             <div className="space-y-6">
                 <Heading
                     variant="small"
@@ -103,7 +104,10 @@ export default function SettingsSecurity({ two_factor: twoFactor, passkeys }: Se
 
             <ManageTwoFactor twoFactor={twoFactor} />
 
-            <ManagePasskeys passkeys={passkeys} />
-        </SettingsShell>
+            <ManagePasskeys passkeys={passkeys} twoFactorEnabled={twoFactor.enabled} />
+        </>
     );
 }
+
+SettingsSecurity.layout = settingsLayout('settings.security.page_title', '/settings/security');
+SettingsSecurity.prepare = prepareSettingsLayout;

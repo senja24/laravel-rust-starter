@@ -184,7 +184,7 @@ export default function PostForm({ post, categories, tags }: Props) {
 
             <Card className="sticky bottom-4 z-10 flex-row flex-wrap items-center justify-end gap-2 bg-background/90 p-3 shadow-sm backdrop-blur">
                 <Button variant="outline" asChild>
-                    <Link href="/admin/posts">
+                    <Link href="/admin/posts" prefetch>
                         <XIcon aria-hidden="true" />
                         {t('admin.actions.cancel')}
                     </Link>

@@ -17,21 +17,20 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useInitials } from '@/hooks/use-initials';
 import { useT } from '@/i18n';
-import AdminLayout from '@/layouts/admin-layout';
+import { adminLayout } from '@/layouts/admin-layout';
 import { formatDate } from '@/lib/format';
 import type { AdminUsersIndexProps } from '@/types';
 
 export default function AdminUsersIndex({ users, filters }: AdminUsersIndexProps) {
     const t = useT();
     const getInitials = useInitials();
-    const breadcrumbs = [{ title: t('admin.nav.users'), href: '/admin/users' }];
     const { locale, auth } = usePage().props;
     const currentUserId = auth.user?.id;
-    const table = useTableFilters('/admin/users', filters);
+    const table = useTableFilters('/admin/users', filters, ['users', 'filters']);
     const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
 
     return (
-        <AdminLayout title={t('admin.users.title')} breadcrumbs={breadcrumbs}>
+        <>
             <PageHeader title={t('admin.users.title')} description={t('admin.users.description')} />
             <DataCard>
                 <DataToolbar>
@@ -113,7 +112,7 @@ export default function AdminUsersIndex({ users, filters }: AdminUsersIndexProps
                                                     </DropdownMenuItem>
                                                 ) : (
                                                     <DropdownMenuItem asChild>
-                                                        <Link href={`/admin/users/${user.id}/edit`}>
+                                                        <Link href={`/admin/users/${user.id}/edit`} prefetch>
                                                             <PencilIcon aria-hidden="true" />
                                                             {t('admin.actions.edit')}
                                                         </Link>
@@ -138,9 +137,14 @@ export default function AdminUsersIndex({ users, filters }: AdminUsersIndexProps
                         </TableBody>
                     </DataTable>
                 )}
-                <DataFooter page={users} />
+                <DataFooter page={users} only={['users', 'filters']} />
             </DataCard>
             <DeleteDialog target={deleting} onClose={() => setDeleting(null)} />
-        </AdminLayout>
+        </>
     );
 }
+
+AdminUsersIndex.layout = adminLayout({
+    title: 'admin.users.title',
+    breadcrumbs: [{ title: 'admin.nav.users', href: '/admin/users' }],
+});

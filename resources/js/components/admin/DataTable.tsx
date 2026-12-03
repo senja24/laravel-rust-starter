@@ -31,7 +31,7 @@ export function DataTable({ className, ...props }: ComponentProps<typeof Table>)
     );
 }
 
-export function DataFooter({ page }: { page: Paginator<unknown> }) {
+export function DataFooter({ page, only }: { page: Paginator<unknown>; only?: string[] }) {
     const t = useT();
 
     if (page.total === 0) {
@@ -46,7 +46,7 @@ export function DataFooter({ page }: { page: Paginator<unknown> }) {
     return (
         <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted-foreground">{summary}</p>
-            <Pagination links={page.links} />
+            <Pagination links={page.links} {...(only !== undefined && { only })} />
         </div>
     );
 }

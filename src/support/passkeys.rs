@@ -1,11 +1,13 @@
+use laravel::cache;
 use laravel::config::Config;
+use laravel::crypt;
 use laravel::db::{self, col, values};
 use laravel::prelude::*;
 use laravel::str::{self, Uuid};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use webauthn_rs::prelude::{CreationChallengeResponse, Url, Webauthn, WebauthnBuilder};
+use webauthn_rs::prelude::{CreationChallengeResponse, PasskeyRegistration, Url, Webauthn, WebauthnBuilder};
 
 use crate::models::Passkey;
 use crate::support::{now_seconds, safe_path};
@@ -18,6 +20,8 @@ pub const FAILED: &str = "error.passkey_failed";
 pub const EXISTS: &str = "error.passkey_exists";
 pub const LIMIT: &str = "error.passkey_limit";
 pub const NAME_INVALID: &str = "error.passkey_name";
+pub const NAME_CHARACTERS: &str = "validation.allowed_characters|attribute=attribute.passkey_name";
+pub const TWO_FACTOR_REQUIRED: &str = "error.passkey_two_factor";
 pub const NAME_MAX: usize = 100;
 
 const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -46,6 +50,83 @@ pub fn webauthn(config: &Config) -> laravel::Result<Webauthn> {
 struct Pending<T> {
     state: T,
     expires_at: i64,
+}
+
+/// A registration ceremony and whether the second factor was proven when it started. Both live in
+/// one session entry, so the proof expires and is used up with this challenge and can't be carried
+/// over to another one.
+///
+/// `nonce` names a cache entry that finishing deletes, so two overlapping requests can't both use
+/// the challenge. `password` is the encrypted password hash at the start, so a password change or
+/// reset in between ends the ceremony.
+#[derive(Serialize, Deserialize)]
+pub struct PendingRegistration {
+    pub state: PasskeyRegistration,
+    pub two_factor_verified: bool,
+    pub nonce: String,
+    pub password: String,
+}
+
+impl PendingRegistration {
+    pub async fn start(
+        state: PasskeyRegistration,
+        two_factor_verified: bool,
+        user_id: i64,
+        password_hash: &str,
+    ) -> laravel::Result<Self> {
+        let nonce = str::random(40);
+        cache::put(&nonce_key(&nonce), user_id, STATE_TTL.seconds()).await?;
+
+        Ok(Self {
+            state,
+            two_factor_verified,
+            nonce,
+            password: crypt::encrypt_string(password_hash)?,
+        })
+    }
+
+    /// Deletes the nonce; only the one request whose delete removed it may go on.
+    pub async fn consume_nonce(&self) -> laravel::Result<bool> {
+        cache::forget(&nonce_key(&self.nonce)).await
+    }
+
+    pub fn password_unchanged(&self, password_hash: &str) -> bool {
+        crypt::decrypt_string(&self.password).is_ok_and(|started_with| started_with == password_hash)
+    }
+}
+
+fn nonce_key(nonce: &str) -> String {
+    format!("passkey-registration:{nonce}")
+}
+
+/// The name without control, format and bidirectional characters, which can disguise a name in the
+/// list and in emails, or `Err` with the error for the `name` field.
+pub fn clean_name(raw: &str) -> Result<String, &'static str> {
+    let visible: String = raw.chars().filter(|c| !is_hidden(*c)).collect();
+    let name = visible.trim();
+
+    if name.is_empty() || name.chars().count() > NAME_MAX {
+        return Err(NAME_INVALID);
+    }
+
+    if !name.chars().all(is_allowed) {
+        return Err(NAME_CHARACTERS);
+    }
+
+    Ok(name.to_owned())
+}
+
+fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}'
+        )
+}
+
+fn is_allowed(c: char) -> bool {
+    // U+2019 is the apostrophe phone keyboards type, as in "Agus’s iPhone".
+    c.is_alphanumeric() || c == ' ' || "-_.,'\u{2019}()&+/:#@!?".contains(c)
 }
 
 pub fn put_state(session: &Session, key: &str, state: impl Serialize) {

@@ -9,7 +9,7 @@ import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useT } from '@/i18n';
-import AuthLayout from '@/layouts/auth-layout';
+import { authLayout } from '@/layouts/auth-layout';
 import type { ResetPasswordProps } from '@/types/settings';
 
 export default function AuthResetPassword({ token, email, expired }: ResetPasswordProps) {
@@ -23,19 +23,19 @@ export default function AuthResetPassword({ token, email, expired }: ResetPasswo
 
     if (expired) {
         return (
-            <AuthLayout title={t('auth.reset.title')} description={t('auth.reset.subtitle')}>
+            <>
                 <div className="flex flex-col gap-6 text-center">
                     <InputError message={t('auth.reset.expired')} />
                     <TextLink href="/forgot-password" className="text-sm">
                         {t('auth.reset.request_new')}
                     </TextLink>
                 </div>
-            </AuthLayout>
+            </>
         );
     }
 
     return (
-        <AuthLayout title={t('auth.reset.title')} description={t('auth.reset.subtitle')}>
+        <>
             <form onSubmit={submit} className="grid gap-6">
                 <FormField
                     id="email"
@@ -92,6 +92,8 @@ export default function AuthResetPassword({ token, email, expired }: ResetPasswo
                     {t('auth.reset.submit')}
                 </Button>
             </form>
-        </AuthLayout>
+        </>
     );
 }
+
+AuthResetPassword.layout = authLayout('auth.reset.title', 'auth.reset.subtitle');

@@ -18,14 +18,6 @@ export const passkeys = {
     'passkeys.remove_description': 'Setelah dihapus, kunci sandi ini tidak bisa lagi dipakai untuk masuk.',
     'passkeys.remove_failed': 'Kunci sandi tidak bisa dihapus. Silakan coba lagi.',
     'passkeys.removing': 'Menghapus...',
-    'passkeys.sign_in': 'Masuk dengan kunci sandi',
-    'passkeys.signing_in': 'Memeriksa kunci sandi...',
-    'passkeys.separator': 'Atau masuk dengan email',
-    'passkeys.cancelled': 'Permintaan kunci sandi dibatalkan atau waktunya habis. Silakan coba lagi.',
-    'error.passkey_failed': 'Kunci sandi tidak bisa diverifikasi. Silakan coba lagi.',
-    'error.passkey_exists': 'Kunci sandi ini sudah terdaftar.',
-    'error.passkey_limit': 'Anda sudah punya 10 kunci sandi. Hapus salah satu untuk menambah yang baru.',
-    'error.passkey_name': 'Isi nama kunci sandi, paling banyak 100 karakter.',
-    'toast.passkey_added': 'Kunci sandi ditambahkan.',
-    'toast.passkey_removed': 'Kunci sandi dihapus.',
+    'passkeys.code_hint':
+        'Autentikasi dua faktor aktif. Masukkan kode 6 digit dari aplikasi autentikator untuk menambah kunci sandi.',
 };

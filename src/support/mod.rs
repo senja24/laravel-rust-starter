@@ -1,5 +1,7 @@
+pub mod email_restores;
 pub mod html;
 pub mod passkeys;
+pub mod session_store;
 pub mod two_factor;
 
 pub fn now_seconds() -> i64 {

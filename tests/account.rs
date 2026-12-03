@@ -1,9 +1,10 @@
 use app::http::handlers::password_reset_links::reset_url;
-use app::mail::ResetPasswordLink;
-use app::models::{Post, Role, User};
+use app::mail::{ResetPasswordLink, SecretUrl, SecurityEvent, SecurityNotice};
+use app::models::{Language, Passkey, Post, Role, TWO_FACTOR_TEST_SECRET, User};
+use app::support::{email_restores, two_factor};
 use app::support::{now_seconds, safe_path};
 use laravel::mail;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 
@@ -85,19 +86,20 @@ async fn known_and_unknown_emails_get_the_same_response(app: Application) -> lar
 }
 
 #[laravel::test]
-async fn the_reset_email_is_indonesian_by_default_and_english_with_the_locale_cookie(
+async fn the_reset_email_follows_the_account_language_not_the_requesters_cookie(
     app: Application,
 ) -> laravel::Result<()> {
     let indonesian = User::factory().create().await?;
-    let english = User::factory().create().await?;
+    let mut english = User::factory().create().await?;
+    update!(english { locale: Language::En }).await?;
     let mail = mail::fake();
 
     app.post("/forgot-password")
+        .cookie("locale", "en")
         .form([("email", indonesian.email.as_str())])
         .await
         .assert_redirect();
     app.post("/forgot-password")
-        .cookie("locale", "en")
         .form([("email", english.email.as_str())])
         .await
         .assert_redirect();
@@ -885,6 +887,701 @@ async fn password_changes_and_account_deletions_are_throttled(app: Application) 
         .await
         .assert_too_many_requests();
     app.assert_model_exists(&user).await;
+
+    Ok(())
+}
+
+async fn passkey_named(user: &User, name: &'static str) -> Passkey {
+    Passkey::factory()
+        .for_(Passkey::user, user)
+        .state(move |passkey, _| passkey.name(name))
+        .create()
+        .await
+        .expect("the passkey is stored")
+}
+
+async fn passkey_count(user: &User) -> u64 {
+    Passkey::query()
+        .filter(Passkey::user_id.eq(user.id))
+        .count()
+        .await
+        .expect("the passkeys count")
+}
+
+#[laravel::test]
+async fn a_reset_removes_only_that_users_passkeys_and_tells_them(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    passkey_named(&user, "Laptop").await;
+    passkey_named(&user, "Ponsel").await;
+    let untouched = passkey_named(&other, "Tablet").await;
+    let token = reset_token_for(&app, &user).await;
+    let mail = mail::fake();
+
+    reset(&app, &user.email, &token)
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    assert_eq!(passkey_count(&user).await, 0);
+    app.assert_model_exists(&untouched).await;
+
+    let queued = mail.queued::<SecurityNotice>();
+    assert_eq!(queued.len(), 1);
+    let email = &queued[0];
+    let text = email.text().expect("the email has a text body");
+    assert!(email.has_to(&user.email) && !email.has_to(&other.email));
+    assert_eq!(email.subject(), "Kata sandi Anda diatur ulang");
+    assert!(
+        text.contains("semua kunci sandi (passkey) di akun ini dihapus"),
+        "{text}"
+    );
+    assert!(text.contains("Laptop") && text.contains("Ponsel"), "{text}");
+    assert!(!text.contains("Tablet"), "{text}");
+    assert!(text.contains("/settings/security"), "{text}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_reset_email_follows_the_locale_and_lists_passkeys_only_when_removed(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut english = User::factory().create().await?;
+    update!(english { locale: Language::En }).await?;
+    let without = User::factory().create().await?;
+    passkey_named(&english, "Laptop").await;
+    let english_token = reset_token_for(&app, &english).await;
+    let without_token = reset_token_for(&app, &without).await;
+    let mail = mail::fake();
+
+    app.post("/reset-password")
+        .from(&format!("/reset-password/{english_token}"))
+        .cookie("locale", "en")
+        .form([
+            ("token", english_token.as_str()),
+            ("email", english.email.as_str()),
+            ("password", NEW_PASSWORD),
+            ("password_confirmation", NEW_PASSWORD),
+        ])
+        .await
+        .assert_redirect_to("/login");
+    reset(&app, &without.email, &without_token)
+        .await
+        .assert_redirect_to("/login");
+
+    let queued = mail.queued::<SecurityNotice>();
+    assert_eq!(queued.len(), 2, "a reset always tells the owner");
+
+    let en = &queued[0];
+    let en_text = en.text().expect("the email has a text body");
+    assert!(en.has_to(&english.email));
+    assert_eq!(en.subject(), "Your password was reset");
+    assert!(
+        en_text.contains("Every passkey on the account was removed"),
+        "{en_text}"
+    );
+    assert!(en_text.contains("Laptop"), "{en_text}");
+
+    let id = &queued[1];
+    let id_text = id.text().expect("the email has a text body");
+    assert!(id.has_to(&without.email));
+    assert_eq!(id.subject(), "Kata sandi Anda diatur ulang");
+    assert!(
+        !id_text.contains("kunci sandi (passkey) di akun ini dihapus"),
+        "{id_text}"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failed_reset_keeps_the_passkeys(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    passkey_named(&user, "Laptop").await;
+    let mail = mail::fake();
+
+    reset(&app, &user.email, "not-the-token")
+        .await
+        .assert_invalid_messages(&[("email", "error.reset_token_invalid")]);
+
+    assert_eq!(passkey_count(&user).await, 1);
+    mail.assert_not_sent::<SecurityNotice>();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_the_password_in_settings_keeps_the_passkeys(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    passkey_named(&user, "Laptop").await;
+    let mail = mail::fake();
+
+    app.put("/settings/password")
+        .acting_as(&user)
+        .from("/settings/profile")
+        .form([
+            ("current_password", PASSWORD),
+            ("password", NEW_PASSWORD),
+            ("password_confirmation", NEW_PASSWORD),
+        ])
+        .await
+        .assert_redirect_to("/settings/profile");
+    app.post("/login")
+        .form([("email", user.email.as_str()), ("password", NEW_PASSWORD)])
+        .await
+        .assert_authenticated_as(&user);
+
+    assert_eq!(passkey_count(&user).await, 1);
+    mail.assert_queued_where::<SecurityNotice>(|queued| {
+        queued.has_to(&user.email) && queued.subject() == "Kata sandi Anda diubah"
+    });
+    mail.assert_queued_times::<SecurityNotice>(1);
+
+    Ok(())
+}
+
+const OLD_EMAIL_CHANGE: &str = "new@example.test";
+
+fn totp_code(user: &User) -> String {
+    two_factor::totp(TWO_FACTOR_TEST_SECRET, &user.email)
+        .expect("a valid TOTP")
+        .generate(now_seconds() as u64)
+        .to_string()
+}
+
+async fn change_email(app: &Application, session: &TestResponse, email: &str) -> TestResponse {
+    app.patch("/settings/profile")
+        .with_cookies_from(session)
+        .from("/settings/profile")
+        .cookie("locale", "en")
+        .form([("name", "Name"), ("email", email), ("current_password", PASSWORD)])
+        .await
+}
+
+/// The restore link from the notice sent to the old address, as a path the test client can open.
+fn restore_path(mail: &mail::MailFake, old_email: &str) -> String {
+    let url = restore_path_url(mail, old_email);
+
+    url[url.find("/email-restore/").expect("a restore path")..].to_owned()
+}
+
+#[laravel::test]
+async fn a_wrong_password_hides_whether_another_account_uses_the_address(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let other = User::factory().create().await?;
+
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .from("/settings/profile")
+        .form([
+            ("name", "Name"),
+            ("email", other.email.as_str()),
+            ("current_password", "wrong-password"),
+        ])
+        .await
+        .assert_invalid_messages(&[("current_password", "error.password_incorrect")])
+        .assert_valid(&["email"]);
+
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .from("/settings/profile")
+        .form([
+            ("name", "Name"),
+            ("email", other.email.as_str()),
+            ("current_password", PASSWORD),
+        ])
+        .await
+        .assert_invalid_messages(&[("email", "validation.unique|attribute=attribute.email")]);
+    assert_eq!(User::find_or_fail(user.id).await?.email, user.email);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn with_two_factor_changing_the_email_needs_the_second_factor(app: Application) -> laravel::Result<()> {
+    app.freeze_time();
+    let user = User::factory().with_two_factor().create().await?;
+    let mail = mail::fake();
+
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .from("/settings/profile")
+        .form([
+            ("name", "Name"),
+            ("email", OLD_EMAIL_CHANGE),
+            ("current_password", PASSWORD),
+        ])
+        .await
+        .assert_invalid_messages(&[("code", "error.two_factor_required")]);
+    assert_eq!(User::find_or_fail(user.id).await?.email, user.email);
+    mail.assert_nothing_sent();
+
+    let code = totp_code(&user);
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .from("/settings/profile")
+        .form([
+            ("name", "Name"),
+            ("email", OLD_EMAIL_CHANGE),
+            ("current_password", PASSWORD),
+            ("code", code.as_str()),
+        ])
+        .await
+        .assert_redirect_back_without_errors();
+    assert_eq!(User::find_or_fail(user.id).await?.email, OLD_EMAIL_CHANGE);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_the_email_tells_the_old_address_and_logs_out_other_devices(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    update!(user { locale: Language::En }).await?;
+    let this_device = log_in(&app, &user).await;
+    let other_device = log_in(&app, &user).await;
+    let remember_token = User::find_or_fail(user.id).await?.remember_token;
+    let mail = mail::fake();
+
+    let changed = change_email(&app, &this_device, OLD_EMAIL_CHANGE).await;
+    changed.assert_redirect_back_without_errors();
+
+    let queued = mail.queued::<SecurityNotice>();
+    assert_eq!(queued.len(), 1);
+    let notice = &queued[0];
+    assert!(notice.has_to(&user.email) && !notice.has_to(OLD_EMAIL_CHANGE));
+    assert_eq!(notice.subject(), "The email address of your account was changed");
+    let text = notice.text().expect("the email has a text body");
+    assert!(text.contains("n***@example.test"), "{text}");
+    assert!(!text.contains(OLD_EMAIL_CHANGE), "{text}");
+    assert!(text.contains("/email-restore/"), "{text}");
+    assert!(
+        !format!("{:?}", notice.mailable()).contains("/email-restore/"),
+        "the link is redacted in logs"
+    );
+
+    app.get("/settings/profile")
+        .with_cookies_from(&changed)
+        .await
+        .assert_ok();
+    app.get("/settings/profile")
+        .with_cookies_from(&other_device)
+        .await
+        .assert_redirect_to("/login");
+    assert_ne!(User::find_or_fail(user.id).await?.remember_token, remember_token);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_restore_link_puts_the_old_address_back_once_and_logs_nobody_in(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    passkey_named(&user, "Planted").await;
+    let session = log_in(&app, &user).await;
+    let mail = mail::fake();
+    let changed = change_email(&app, &session, OLD_EMAIL_CHANGE).await;
+    let path = restore_path(&mail, &user.email);
+
+    app.get(&path)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Auth/RestoreEmail")
+        .equals("valid", true);
+    app.post(path.replace("/email-restore/", "/email-restore/x"))
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_has("status", "error.email_restore_invalid");
+
+    app.post(&path)
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_has("status", "status.email_restored")
+        .assert_guest();
+
+    let notices = mail.queued::<SecurityNotice>();
+    let restored_notice = notices
+        .iter()
+        .find(|notice| notice.has_to(&user.email) && notice.subject() == "Alamat email Anda dikembalikan")
+        .expect("the restored address is told");
+    assert!(
+        restored_notice
+            .text()
+            .is_some_and(|text| text.contains("n***@example.test")),
+        "the replaced address is masked"
+    );
+    assert!(
+        notices
+            .iter()
+            .any(|notice| notice.has_to(OLD_EMAIL_CHANGE) && notice.subject() == "Alamat ini dilepas dari sebuah akun"),
+        "the replaced address is told"
+    );
+
+    let restored = User::find_or_fail(user.id).await?;
+    assert_eq!(restored.email, user.email);
+    assert!(restored.email_verified_at.is_some());
+    assert_eq!(
+        passkey_count(&restored).await,
+        0,
+        "a passkey added by whoever changed the email is gone"
+    );
+    app.get("/settings/profile")
+        .with_cookies_from(&changed)
+        .await
+        .assert_redirect_to("/login");
+    app.post("/login")
+        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .await
+        .assert_guest();
+
+    app.post(&path)
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_has("status", "error.email_restore_invalid");
+    app.get(&path).await.assert_inertia().equals("valid", false);
+
+    // The owner gets back in through the restored address.
+    let token = reset_token_for(&app, &restored).await;
+    reset(&app, &user.email, &token).await.assert_redirect_to("/login");
+    app.post("/login")
+        .form([("email", user.email.as_str()), ("password", NEW_PASSWORD)])
+        .await
+        .assert_authenticated_as(&restored);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_address_awaiting_its_restore_cannot_be_taken(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    let session = log_in(&app, &user).await;
+    let mail = mail::fake();
+    change_email(&app, &session, OLD_EMAIL_CHANGE)
+        .await
+        .assert_redirect_back_without_errors();
+
+    app.post("/register")
+        .form([
+            ("name", "Squatter"),
+            ("email", user.email.as_str()),
+            ("password", NEW_PASSWORD),
+            ("password_confirmation", NEW_PASSWORD),
+        ])
+        .await
+        .assert_invalid_messages(&[("email", "validation.unique|attribute=attribute.email")])
+        .assert_guest();
+    app.patch("/settings/profile")
+        .acting_as(&other)
+        .from("/settings/profile")
+        .form([
+            ("name", "Name"),
+            ("email", user.email.as_str()),
+            ("current_password", PASSWORD),
+        ])
+        .await
+        .assert_invalid_messages(&[("email", "validation.unique|attribute=attribute.email")]);
+
+    app.post(restore_path(&mail, &user.email))
+        .await
+        .assert_session_has("status", "status.email_restored");
+    assert_eq!(User::find_or_fail(user.id).await?.email, user.email);
+
+    Ok(())
+}
+
+/// The reviewer's chain (A to B, B back to A, A to C, then link 2 releasing A while link 1 still
+/// needs it) can't start: the second change is refused while the first link is outstanding.
+#[laravel::test]
+async fn a_second_email_change_waits_for_the_first_restore_link(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let session = log_in(&app, &user).await;
+    let mail = mail::fake();
+
+    let first = change_email(&app, &session, OLD_EMAIL_CHANGE).await;
+    first.assert_redirect_back_without_errors();
+    let back_to_original = restore_path(&mail, &user.email);
+
+    change_email(&app, &first, &user.email)
+        .await
+        .assert_invalid_messages(&[("email", "error.email_change_restore_pending")]);
+    change_email(&app, &first, "attacker@example.test")
+        .await
+        .assert_invalid_messages(&[("email", "error.email_change_restore_pending")]);
+    assert_eq!(User::find_or_fail(user.id).await?.email, OLD_EMAIL_CHANGE);
+    mail.assert_queued_times::<SecurityNotice>(1);
+
+    app.post(&back_to_original)
+        .await
+        .assert_session_has("status", "status.email_restored");
+    assert_eq!(User::find_or_fail(user.id).await?.email, user.email);
+
+    Ok(())
+}
+
+/// The same chain driven through the restore store directly, as if the refusal above were
+/// bypassed: undoing a later change must not release an address an earlier link still needs.
+#[laravel::test]
+async fn a_held_address_stays_held_while_an_earlier_link_needs_it(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let link_to = |url: String| url[url.find("/email-restore/").expect("a restore path")..].to_owned();
+
+    // A to B, B back to A, A to C: links restore A, then B, then A.
+    let link_one = link_to(email_restores::issue(user.id, "a@example.test").await?);
+    app.travel(1.seconds());
+    let link_two = link_to(email_restores::issue(user.id, "b@example.test").await?);
+    app.travel(1.seconds());
+    let link_three = link_to(email_restores::issue(user.id, "a@example.test").await?);
+    let mut current = User::find_or_fail(user.id).await?;
+    update!(current {
+        email: "c@example.test"
+    })
+    .await?;
+
+    app.post(&link_two)
+        .await
+        .assert_session_has("status", "status.email_restored");
+    assert!(
+        email_restores::is_held("a@example.test", None).await?,
+        "link one still needs A"
+    );
+    app.post(&link_three)
+        .await
+        .assert_session_has("status", "error.email_restore_invalid");
+
+    app.post("/register")
+        .form([
+            ("name", "Squatter"),
+            ("email", "a@example.test"),
+            ("password", NEW_PASSWORD),
+            ("password_confirmation", NEW_PASSWORD),
+        ])
+        .await
+        .assert_invalid_messages(&[("email", "validation.unique|attribute=attribute.email")]);
+
+    app.post(&link_one)
+        .await
+        .assert_session_has("status", "status.email_restored");
+    assert_eq!(User::find_or_fail(user.id).await?.email, "a@example.test");
+    assert!(!email_restores::is_held("a@example.test", None).await?);
+    assert!(!email_restores::has_outstanding(user.id).await?);
+
+    Ok(())
+}
+
+/// Two links issued for one account both stay in its index: restoring through the newer one keeps
+/// the older one, which only the index can find. In the app both issues run under the user's row
+/// lock, so this sequential pair stands in for requests the lock serializes.
+#[laravel::test]
+async fn every_issued_link_is_kept_in_the_account_index(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let path = |url: String| url[url.find("/email-restore/").expect("a restore path")..].to_owned();
+
+    let older = path(email_restores::issue(user.id, "a@example.test").await?);
+    app.travel(1.seconds());
+    let newer = path(email_restores::issue(user.id, "b@example.test").await?);
+
+    app.post(&newer)
+        .await
+        .assert_session_has("status", "status.email_restored");
+
+    assert!(
+        email_restores::has_outstanding(user.id).await?,
+        "the older link is still indexed"
+    );
+    assert!(email_restores::is_held("a@example.test", None).await?);
+    app.get(&older).await.assert_inertia().equals("valid", true);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_restore_link_uses_the_app_url_even_with_a_forged_host(app: Application) -> laravel::Result<()> {
+    let app_url = laravel::config().app.url.trim_end_matches('/').to_owned();
+    let app_host = app_url
+        .split("://")
+        .nth(1)
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+
+    for forged in [format!("nope.{app_host}"), format!("{app_host}:1")] {
+        let user = User::factory().create().await?;
+        let session = log_in(&app, &user).await;
+        let mail = mail::fake();
+
+        let response = app
+            .patch("/settings/profile")
+            .with_cookies_from(&session)
+            .header("host", &forged)
+            .form([
+                ("name", "Name"),
+                ("email", OLD_EMAIL_CHANGE),
+                ("current_password", PASSWORD),
+            ])
+            .await;
+        response.assert_redirect().assert_session_missing("errors");
+        let location = response.header("location").unwrap_or_default();
+        assert!(
+            location.contains(&forged),
+            "the forged host reached the request: {location}"
+        );
+
+        let url = restore_path_url(&mail, &user.email);
+        assert!(url.starts_with(&format!("{app_url}/email-restore/")), "{forged}: {url}");
+        assert!(!url.contains(&forged), "{forged}: {url}");
+        assert!(!url.contains("signature="), "{url}");
+
+        // Frees the address for the next round.
+        app.post(&url[url.find("/email-restore/").expect("a restore path")..])
+            .await
+            .assert_session_has("status", "status.email_restored");
+    }
+
+    Ok(())
+}
+
+/// The full restore link from the email-change notice sent to `old_email`.
+fn restore_path_url(mail: &mail::MailFake, old_email: &str) -> String {
+    let queued = mail.queued::<SecurityNotice>();
+
+    queued
+        .iter()
+        .rev()
+        .find_map(|queued| match &queued.mailable().event {
+            SecurityEvent::EmailChanged {
+                restore_url: SecretUrl(url),
+                ..
+            } if queued.has_to(old_email) => Some(url.clone()),
+            _ => None,
+        })
+        .expect("an email-change notice to the old address")
+}
+
+#[laravel::test]
+async fn every_security_notice_renders_in_both_languages(_app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let mail = mail::fake();
+    let events = || {
+        [
+            SecurityEvent::PasskeyAdded("Laptop".to_owned()),
+            SecurityEvent::PasskeyRemoved("Laptop".to_owned()),
+            SecurityEvent::PasswordReset {
+                removed_passkeys: vec!["Laptop".to_owned()],
+            },
+            SecurityEvent::PasswordReset {
+                removed_passkeys: Vec::new(),
+            },
+            SecurityEvent::PasswordChanged,
+            SecurityEvent::EmailChanged {
+                masked_email: "n***@example.test".to_owned(),
+                restore_url: SecretUrl("http://localhost/email-restore/token".to_owned()),
+            },
+            SecurityEvent::EmailRestored {
+                masked_email: "n***@example.test".to_owned(),
+            },
+            SecurityEvent::EmailRestoredElsewhere {
+                masked_email: "o***@example.test".to_owned(),
+            },
+            SecurityEvent::TwoFactorEnabled { passkeys: 2 },
+            SecurityEvent::TwoFactorEnabled { passkeys: 0 },
+            SecurityEvent::TwoFactorDisabled,
+            SecurityEvent::RecoveryCodesRegenerated,
+            SecurityEvent::SecondFactorFailures,
+        ]
+    };
+
+    for language in [Language::En, Language::Id] {
+        for event in events() {
+            mail::to(&user).queue(SecurityNotice::new(event, language)).await?;
+        }
+    }
+
+    let queued = mail.queued::<SecurityNotice>();
+    assert_eq!(queued.len(), 26);
+
+    for notice in &queued {
+        let text = notice.text().expect("the email has a text body");
+        let html = notice.html().expect("the email has an HTML body");
+        assert!(!notice.subject().is_empty());
+        assert!(text.contains("UTC"), "{text}");
+        assert!(html.contains("<h1>"), "{html}");
+        assert_eq!(
+            html.contains("All rights reserved"),
+            notice.mailable().language == Language::En,
+            "{html}"
+        );
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_language_picked_while_signed_in_is_stored_for_mail(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let session = log_in(&app, &user).await;
+
+    app.post("/locale")
+        .with_cookies_from(&session)
+        .from("/settings/profile")
+        .form([("locale", "en")])
+        .await
+        .assert_redirect_to("/settings/profile")
+        .assert_cookie("locale", "en");
+    assert_eq!(User::find_or_fail(user.id).await?.locale, Language::En);
+
+    app.post("/locale")
+        .from("/")
+        .form([("locale", "en")])
+        .await
+        .assert_redirect_to("/")
+        .assert_cookie("locale", "en");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn registration_stores_the_interface_language(app: Application) -> laravel::Result<()> {
+    app.post("/register")
+        .cookie("locale", "en")
+        .form([
+            ("name", "Newcomer"),
+            ("email", "newcomer@example.test"),
+            ("password", NEW_PASSWORD),
+            ("password_confirmation", NEW_PASSWORD),
+        ])
+        .await
+        .assert_redirect_to("/");
+
+    let user = User::query()
+        .filter(User::email.eq("newcomer@example.test"))
+        .first_or_fail()
+        .await?;
+    assert_eq!(user.locale, Language::En);
+
+    Ok(())
+}
+
+/// A guest on a lazy public page has an unsaved session ID; logging in must still move to a new ID,
+/// so a cookie planted or seen before the login never becomes a logged-in session.
+#[laravel::test]
+async fn logging_in_from_a_lazy_page_leaves_the_guest_cookie_logged_out(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let guest = app.get("/").await;
+    guest.assert_ok();
+
+    app.post("/login")
+        .with_cookies_from(&guest)
+        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .await
+        .assert_authenticated_as(&user);
+
+    app.get("/settings/profile")
+        .with_cookies_from(&guest)
+        .await
+        .assert_redirect_to("/login");
 
     Ok(())
 }
