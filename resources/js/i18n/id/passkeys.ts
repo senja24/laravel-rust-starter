@@ -1,0 +1,23 @@
+export const passkeys = {
+    'passkeys.title': 'Kunci sandi (passkey)',
+    'passkeys.description': 'Masuk tanpa kata sandi dengan sidik jari, wajah, atau PIN perangkat Anda',
+    'passkeys.empty_title': 'Belum ada kunci sandi',
+    'passkeys.empty_description': 'Tambahkan kunci sandi agar bisa masuk tanpa kata sandi',
+    'passkeys.add': 'Tambah kunci sandi',
+    'passkeys.name_label': 'Nama kunci sandi',
+    'passkeys.name_placeholder': 'Misalnya: Laptop kantor, iPhone',
+    'passkeys.name_hint': 'Nama ini membantu Anda mengenali kunci sandi nanti.',
+    'passkeys.register': 'Daftarkan kunci sandi',
+    'passkeys.registering': 'Mendaftarkan...',
+    'passkeys.cancel': 'Batal',
+    'passkeys.unsupported': 'Peramban ini tidak mendukung kunci sandi.',
+    'passkeys.added': 'Ditambahkan',
+    'passkeys.last_used': 'Terakhir dipakai',
+    'passkeys.remove': 'Hapus kunci sandi',
+    'passkeys.remove_title': 'Hapus kunci sandi?',
+    'passkeys.remove_description': 'Setelah dihapus, kunci sandi ini tidak bisa lagi dipakai untuk masuk.',
+    'passkeys.remove_failed': 'Kunci sandi tidak bisa dihapus. Silakan coba lagi.',
+    'passkeys.removing': 'Menghapus...',
+    'passkeys.code_hint':
+        'Autentikasi dua faktor aktif. Masukkan kode 6 digit dari aplikasi autentikator untuk menambah kunci sandi.',
+};

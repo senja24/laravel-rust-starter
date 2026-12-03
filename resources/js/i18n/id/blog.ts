@@ -1,0 +1,17 @@
+export const blog = {
+    'blog.index.title': 'Blog',
+    'blog.empty': 'Belum ada tulisan.',
+    'blog.index.subtitle': 'Kabar, catatan, dan cerita dari tim kami.',
+    'blog.empty_filtered': 'Tidak ada tulisan yang cocok dengan filter ini.',
+    'blog.filter.label': 'Saring tulisan',
+    'blog.filter.category': 'Kategori',
+    'blog.filter.tag': 'Tag',
+    'blog.filter.language': 'Bahasa',
+    'blog.filter.all': 'Semua',
+    'blog.filter.reset': 'Hapus filter',
+    'blog.language.id': 'Bahasa Indonesia',
+    'blog.language.en': 'English',
+    'blog.by': 'Oleh',
+    'blog.tags': 'Tag',
+    'blog.back': 'Kembali ke blog',
+} as const;

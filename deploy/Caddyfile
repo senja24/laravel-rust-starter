@@ -1,0 +1,54 @@
+# Single-server setup: Caddy terminates TLS and compresses, the app listens on 127.0.0.1:8000.
+# Replace example.com with the domain from APP_URL, and set TRUSTED_PROXIES=127.0.0.1 for the app.
+# Every request reaches the app through this, so all of them get the same forwarding headers.
+# Caddy already sends X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Host, replacing any value
+# the client sent. They are spelled out so the contract with TRUSTED_PROXIES stays visible. The
+# other forwarding headers are removed, because the app trusts every forwarding header that arrives
+# from this proxy, and Caddy would pass a client's copy on.
+(app) {
+	reverse_proxy 127.0.0.1:8000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+		header_up -Forwarded
+		header_up -X-Forwarded-Port
+		header_up -X-Forwarded-Prefix
+	}
+}
+
+example.com {
+	encode zstd gzip
+
+	# Applied to every response. HSTS tells browsers to use HTTPS only, for a year, on this domain
+	# and its subdomains: keep it only once HTTPS works on all of them (see README, Deployment).
+	# frame-ancestors is the only CSP directive set here; a full Content-Security-Policy is a
+	# separate decision.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "frame-ancestors 'none'"
+	}
+
+	# Vite fingerprints everything under /build/assets, so browsers may keep it for a year.
+	handle /build/assets/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		import app
+	}
+
+	# Font filenames are not fingerprinted, so a changed font must be able to replace the old one:
+	# thirty days, no immutable. Rename files (for example instrument-sans-v2-...) to make them immutable.
+	handle /fonts/* {
+		header Cache-Control "public, max-age=2592000"
+		import app
+	}
+
+	handle {
+		# HTML and Inertia responses change with the session, so browsers revalidate them.
+		# The leading ? keeps any Cache-Control the app sets itself.
+		header ?Cache-Control "no-cache"
+
+		import app
+	}
+}
