@@ -1,71 +1,135 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# compro
 
-## About Laravel
+Company profile site and blog CMS built in Rust on [laravel-rust](https://crates.io/crates/laravel-rust), with an Inertia + React frontend.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Tech stack
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+- **Rust** 1.99 minimum (`rust-version` in `Cargo.toml`), built on stable; edition 2024.
+- **laravel-rust** 0.1.5 (Axum and Tokio), feature `database-postgres`.
+- **PostgreSQL**.
+- **Inertia** v3 with **React** 19 and **TypeScript**.
+- **Tailwind CSS** v4, **shadcn/ui** (Radix) and **Tiptap** for the editor.
+- **Vite Plus** for frontend builds.
+- **Security and auth**: `ammonia` (HTML sanitising), `totp-rs` and `qrcode` (2FA), `webauthn-rs` 0.6 (passkeys). No OpenSSL.
+- **Release build**: symbols stripped, thin LTO.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Features
 
-## Learning Laravel
+- Company profile landing page in the Laravel React Starter Kit look, with light, dark and system themes
+- Public blog with category, tag and language filters
+- Admin CMS: dashboard, posts (WYSIWYG editor and featured image upload), categories, tags and users
+- Roles: admin, editor, writer and member
+- Bilingual UI (Indonesian by default, English), including validation messages
+- Auth: register, login, logout, forgot and reset password, password confirmation, delete account
+- Settings: profile, password and appearance
+- TOTP 2FA with recovery codes, and passkeys (usernameless login)
+- Email-change restore links and security notification emails
+- Admin-assisted 2FA reset with step-up confirmation and an audit log
+- Hover prefetch, persistent layouts, partial reloads, lazy i18n namespaces and self-hosted fonts
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+## Getting started
 
-## Code of Conduct
+### Prerequisites
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+- [rustup](https://rustup.rs), for the Rust toolchain.
+- Node.js 22.18+, 24.11+ or 26+ (see `engines` in `package.json`).
+- PostgreSQL, with a role that has `CREATEDB` (the test suite creates databases).
+- The [Laravel CLI](https://laravel.com/rust/docs/installation): `curl -fsSL https://laravel.com/install.sh | sh`. Without it, run the same commands as `cargo run -- <command>`.
 
-## Security Vulnerabilities
+### Setup
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
-
-## Deployment
-
-Set `TRUSTED_PROXIES` to the addresses or networks of the load balancers in front of the app, separated by commas, for example `TRUSTED_PROXIES=10.0.0.0/8`. Only those proxies' `X-Forwarded-*` headers are believed.
-
-Unset or empty trusts no proxy, so a client can't fake its IP address. Behind a load balancer, leaving it empty makes every visitor appear to come from the load balancer: IP-based rate limits are then shared by all visitors, and generated URLs (including email links) start with `http://`. An invalid entry is logged and no proxy is trusted. Use `*` only if your load balancer replaces any `X-Forwarded-For` header sent by the client.
-
-### Queue worker
-
-Queued mails are the only jobs, so an idle worker needs to poll only occasionally. Run it under your process manager next to the server, with a longer sleep than the default of 3 seconds (about 8,600 polls a day instead of 28,800), and restart it on every deploy:
-
-```bash
-./compro queue:work --sleep=10
+```sh
+git clone git@github.com:senja24/laravel-rust-starter.git
+cd laravel-rust-starter
+cp .env.example .env
+laravel key:generate
+npm install
+createdb compro
 ```
 
-`npm run dev` already starts its worker with `--sleep=10`. A queued mail waits up to 10 seconds before it is picked up.
+Edit `.env` and point `DATABASE_URL` at the new database, for example `postgres://<user>@127.0.0.1/compro`. Then:
+
+```sh
+laravel migrate
+laravel db:seed
+laravel dev
+```
+
+Open http://127.0.0.1:8000. `laravel dev` runs the server, the queue worker and Vite together. The seeder creates demo accounts `admin@example.com`, `editor@example.com` and `writer@example.com`, all with password `password`. It creates them only in the `local` and `testing` environments.
+
+## Development
+
+| Command | What it does |
+| --- | --- |
+| `laravel dev` | Start the server, queue worker and Vite together |
+| `laravel migrate` | Run migrations |
+| `laravel db:seed` | Seed demo users and sample content (local only) |
+| `laravel route:list` | List routes |
+| `laravel user:promote <email>` | Make an existing user an admin |
+| `cargo test` | Run the Rust tests |
+| `cargo clippy --all-targets -- -D warnings` | Lint Rust, warnings as errors |
+| `cargo fmt --check` | Check Rust formatting |
+| `npm run check` | Lint and format frontend code, and check i18n namespaces |
+| `npm run types:check` | TypeScript type check |
+| `npm run build` | Build frontend assets |
+
+Before changing UI components or translations, read [AGENTS.md](AGENTS.md). It sets the rules for components, layouts and i18n.
+
+### Tests
+
+Tests run against real PostgreSQL. Set `DATABASE_URL` in `.env.testing` (currently `compro_test`) to a database used for nothing else. The test harness creates numbered copies of it (`compro_test_1`, and so on).
+
+## Production
+
+```sh
+npm ci
+npm run build
+cargo build --release
+./target/release/compro migrate --force
+./target/release/compro serve
+```
+
+Run `migrate --force` on every deploy. Without `--force`, production asks for confirmation. The migrations include `users.locale`.
+
+Run the queue worker under your process manager, next to the server, and restart it on every deploy:
+
+```sh
+./target/release/compro queue:work --sleep=10
+```
+
+Queued mails are the only jobs, so an idle worker needs to poll only occasionally. The sleep is longer than the default of 3 seconds: about 8,600 polls a day instead of 28,800. A queued mail waits up to 10 seconds before it is picked up. The repo's `dev:queue` script (in `package.json`) already uses `--sleep=10`.
+
+Settings to check in `.env`:
+
+- `TRUSTED_PROXIES`: the addresses or networks of your load balancer or reverse proxy, comma-separated (`127.0.0.1` when Caddy runs on the same host). Only those proxies' `X-Forwarded-*` headers are believed. Unset or empty trusts no proxy, so a client cannot fake its IP address. Behind a load balancer, though, every visitor then appears to come from the load balancer: IP rate limits are shared, and generated URLs (including email links) start with `http://`. An invalid entry is logged and no proxy is trusted. Use `*` only if your load balancer replaces any client-sent `X-Forwarded-For` header.
+- `CACHE_STORE=database`. It must stay `database`: restore and reset tokens, passkey challenge nonces and 2FA counters rely on it inside transactions. The app logs a warning at boot otherwise.
+- `SESSION_DRIVER=database`.
+- At least one admin must enable 2FA. Admin-only actions (2FA reset, admin role changes, deleting admins) require it. To make the first admin, register an account, run `./target/release/compro user:promote <email>`, then enable 2FA on that account.
 
 ### Caddy
 
-`deploy/Caddyfile` is a single-server setup: Caddy terminates TLS, compresses responses with zstd or gzip, caches `/build/assets/*` for a year as immutable, caches `/fonts/*` for 30 days (not immutable, since the font filenames are not fingerprinted), marks HTML as `no-cache`, and proxies everything else to the app on `127.0.0.1:8000`. Replace `example.com` with your domain. When Caddy runs on the same host as the app, set `TRUSTED_PROXIES=127.0.0.1` so the app believes only Caddy's `X-Forwarded-*` headers. The file has not been run through `caddy validate` here, so run it on the server before relying on it.
+`deploy/Caddyfile` is a single-server setup. Replace `example.com` with your domain.
 
-Every request goes through one `reverse_proxy` snippet that sets `X-Forwarded-For`, `-Proto` and `-Host` itself and removes any `Forwarded`, `X-Forwarded-Port` and `X-Forwarded-Prefix` the client sent, since the app believes whatever forwarding headers arrive from Caddy.
-
-Every response gets `Strict-Transport-Security: max-age=31536000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`. Caddy obtains certificates and redirects to HTTPS on its own, but HSTS makes browsers refuse plain HTTP for a year on the domain and every subdomain: remove that line until HTTPS works on all of them, and only add `preload` once you are sure. The CSP only forbids framing the site. A full policy (`script-src`, `style-src` and so on) is a separate follow-up, because the page HTML carries inline data (the Inertia page object, and Vite's script tags in development) that a strict policy would block unless it is given nonces or hashes.
+- Caddy terminates TLS and compresses responses with zstd or gzip.
+- `/build/assets/*` is cached for a year as immutable. `/fonts/*` is cached for 30 days, not immutable, because font filenames are not fingerprinted. HTML is `no-cache`.
+- Everything else is proxied to the app on `127.0.0.1:8000`. Caddy sets `X-Forwarded-For`, `-Proto` and `-Host`, and strips any `Forwarded`, `X-Forwarded-Port` and `X-Forwarded-Prefix` the client sent.
+- Every response gets `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`.
+- HSTS (`Strict-Transport-Security: max-age=31536000; includeSubDomains`) is set. Caddy obtains certificates and redirects to HTTPS on its own, but HSTS makes browsers refuse plain HTTP for a year on the domain and its subdomains. Remove it until HTTPS works on all of them, and add `preload` only when you are sure.
+- The CSP only blocks framing. A full policy is a follow-up, because the page HTML carries inline data (the Inertia page object, and Vite script tags in development) that needs nonces or hashes.
+- The Caddyfile has not been run through `caddy validate`. Run it on the server before relying on it.
 
 ### Sessions
 
-Guests on `/`, `/blog` and `/blog/{slug}` do not get a `sessions` row: those routes use the `lazy_session` middleware, and `LazyDatabaseStore` skips the write while the session holds only the framework's bookkeeping. A guest's CSRF token is therefore only stored once they open a page with a form or something is flashed. Until then, a state-changing request from such a guest, such as the locale switch, passes only when the browser sends `Sec-Fetch-Site: same-origin`, which every current browser does.
+- Guests on `/`, `/blog` and `/blog/{slug}` get no `sessions` row. Those routes use the `lazy_session` middleware, and `LazyDatabaseStore` skips the write while the session holds only framework bookkeeping. A guest's CSRF token is stored only once a page with a form opens or something is flashed. Until then, a state-changing request from that guest (such as the locale switch) passes only if the browser sends `Sec-Fetch-Site: same-origin`, which every current browser does.
+- Requests without a session cookie skip the session read. The `note_session_cookie` middleware sets the `NO_COOKIE` flag for them.
+- `src/support/session_store.rs` is a copy of laravel-rust's database session store (`laravel-rust/src/session/database.rs`). Writes, `destroy`, `destroy_others` (used when a password changes) and garbage collection match the original. Login regeneration and fixation handling live in the framework's session layer, so they are unchanged. Differences:
+  - It skips the write for guests on `lazy_session` routes, as above.
+  - It skips the read when the request had no session cookie.
+  - `idle_since` reads the time with `laravel::now()` instead of the framework's `clock::system_timestamp()`. Both follow the application clock, including test time travel, so they agree today.
+  - If the session lifetime is so large that subtracting it overflows, `idle_since` falls back to now (every session reads as expired). The original returns the earliest possible timestamp (no session expires).
+- On every laravel-rust upgrade, diff the copy against the new framework file and carry over any change, and re-check the clock point above.
+- The admin password reset clears the framework's private resend-guard key `password_reset:web:{user id}` from the default cache. It depends on that key name staying the same across upgrades.
 
-`src/support/session_store.rs` is a copy of laravel-rust's built-in database session store (`laravel-rust/src/session/database.rs`). Writes, `destroy`, `destroy_others` (used when a password changes) and garbage collection match the original; login regeneration and fixation handling live in the framework's session layer, not the store, so they are unchanged. It differs in these ways:
+## License
 
-- It skips the write for a guest on a `lazy_session` route while the session holds only bookkeeping (above).
-- It skips the read when the request carried no session cookie (the `NO_COOKIE` flag set by the `note_session_cookie` middleware): such a request gets a fresh random ID, so the lookup could only miss.
-- `idle_since` reads the time with `laravel::now()` instead of the framework's internal `clock::system_timestamp()`. Both follow the application clock, including test time travel, so they agree today; re-check this on upgrades.
-- When the session lifetime is so large that subtracting it overflows, `idle_since` falls back to now (every session reads as expired) instead of the original's earliest possible timestamp (no session expires).
-
-On every laravel-rust upgrade, diff it against the new version of that file and carry over any change.
+MIT. See [LICENSE.md](LICENSE.md).
